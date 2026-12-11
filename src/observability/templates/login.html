@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{# No header: the release is for someone already signed in. #}
+{% block header %}{% endblock %}
+{% block body %}
+<form method="post" action="/login" class="card login">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <label for="passcode">Passcode</label>
+  <input type="password" id="passcode" name="passcode" autocomplete="current-password" autofocus>
+  <button type="submit">In</button>
+</form>
+{% endblock %}

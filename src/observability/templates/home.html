@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block body %}
+<h1>Observability</h1>
+<p class="lede">Open a tile for its page.</p>
+
+<h2 class="section-title">Apps</h2>
+<div class="nav-tiles pair">
+  {% for t in tiles %}
+  <a class="card nav-tile" href="/apps/{{ t.app.repo }}">
+    <div class="head"><span class="title">{{ t.app.title }}</span><span class="go" aria-hidden="true">›</span></div>
+    <div>{{ parts.badges(t.badges) }}</div>
+    {{ parts.release(t, cut, now) }}
+    <div class="meta foot">
+      {% if t.failing is none %}Jobs unavailable{% elif not t.failing %}No job failing{% else %}{{ t.failing | map(attribute="job") | join(", ") }} failing{% endif %}
+      · {% if t.errors is none %}errors unavailable{% elif t.errors.truncated and not t.errors.lines %}errors incomplete{% else %}{{ t.errors.lines | length }}{{ "+" if t.errors.truncated }} error line{{ "s" if t.errors.lines | length != 1 }}{% endif %}
+      · {% if t.figures is none %}requests unavailable{% elif t.figures.availability.ratio is none %}no requests{% else %}{{ parts.percent(t.figures.availability.ratio) }} available{% endif %}
+    </div>
+  </a>
+  {% endfor %}
+</div>
+
+<h2 class="section-title">Views</h2>
+<div class="nav-tiles apps-grid">
+  <a class="card nav-tile" href="/deploys">
+    <div class="head"><span class="title">Deploys</span><span class="go" aria-hidden="true">›</span></div>
+    {% if deploys is none %}<div class="value small">Deploys unavailable</div>
+    {% else %}<div class="value">{{ deploys | length }}{{ "+" if cut }}</div><div class="label">in {{ HISTORY_DAYS }} days</div>{% endif %}
+  </a>
+  <a class="card nav-tile" href="/jobs">
+    <div class="head"><span class="title">Jobs</span><span class="go" aria-hidden="true">›</span></div>
+    {% if failing is none %}<div class="value small">Jobs unavailable</div>
+    {% else %}<div class="value">{{ failing }}</div><div class="label">failing now</div>{% endif %}
+  </a>
+  <a class="card nav-tile" href="/errors">
+    <div class="head"><span class="title">Errors</span><span class="go" aria-hidden="true">›</span></div>
+    {% if log is none %}<div class="value small">Errors unavailable</div>
+    {% elif log.truncated and not log.lines %}<div class="value small">Errors incomplete</div>
+    {% else %}<div class="value">{{ log.lines | length }}{{ "+" if log.truncated }}</div><div class="label">lines in {{ ERROR_DAYS }} days</div>{% endif %}
+  </a>
+  <a class="card nav-tile" href="/requests">
+    <div class="head"><span class="title">Requests and SLOs</span><span class="go" aria-hidden="true">›</span></div>
+    {% if requests is none %}<div class="value small">Requests unavailable</div>
+    {% else %}<div class="value">{{ "{:,}".format(requests) }}</div><div class="label">in {{ WINDOW_DAYS }} days</div>{% endif %}
+  </a>
+</div>
+{% endblock %}

@@ -15,8 +15,6 @@ repos:
         args: ["--allow-multiple-documents"]
 
       - id: end-of-file-fixer
-        # NuGet rewrites this without a final newline on every restore.
-        exclude: (^|/)packages\.lock\.json$
 
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
@@ -61,3 +59,55 @@ repos:
     rev: 2eece55955ced00200be9729e9728cb7dacca505 # frozen: v2.15.1
     hooks:
       - id: hadolint
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # frozen: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+
+      # Python only: the upstream hook also reformats code blocks in Markdown.
+      - id: ruff-format
+        types_or: [python, pyi]
+
+  - repo: local
+    hooks:
+      - id: check-tf-standards
+        name: Check Terraform file layout standards
+        description: "Fails if a locals/variable/output/data block isn't in a matching locals*.tf/variables*.tf/outputs*.tf/data*.tf file, or a terraform{}/provider{} block isn't in versions.tf."
+        entry: scripts/check-tf-standards.sh
+        language: script
+        pass_filenames: false
+        files: \.tf$
+
+      # Per-environment wrappers, so rules see each tfvars' concrete values.
+      - id: tflint-per-env
+        name: TFLint (per environment)
+        description: Runs tflint against terraform/ once per terraform/environments/*.tfvars file.
+        entry: scripts/tflint-per-env.sh
+        language: script
+        pass_filenames: false
+        files: \.(tf|tfvars)$
+        exclude: \.terraform/.*$
+
+      - id: checkov-per-env
+        name: Checkov (per environment)
+        description: Runs checkov against terraform/ once per terraform/environments/*.tfvars file.
+        entry: scripts/checkov-per-env.sh
+        language: script
+        pass_filenames: false
+        files: \.(tf|tfvars)$
+        exclude: \.terraform/.*$
+
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: dffa0ea7d094c199ffff7baa428deaf423d1a700 # frozen: v1.109.6
+    hooks:
+      - id: terraform_fmt
+
+      - id: terraform_validate
+
+      - id: terraform_docs
+        args:
+          - --hook-config=--path-to-file=README.md
+          - --hook-config=--add-to-existing-file=true
+          - --hook-config=--create-file-if-not-exist=true

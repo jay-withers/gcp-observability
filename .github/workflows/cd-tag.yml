@@ -11,4 +11,48 @@ jobs:
   tag:
     permissions:
       contents: write
-    uses: jay-withers/workflows/.github/workflows/release.yml@749fac843a799004310d73bd08b6d663046ad08e # v1.42.5
+    uses: jay-withers/workflows/.github/workflows/release.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+
+  # Diffs against the previous release tag, not this push's range, so an image
+  # change on a push that minted no version is still picked up later. Keep the
+  # paths in step with ci-container-build.yml and the Dockerfile's COPY lines.
+  changes:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      apps: ${{ steps.diff.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - id: diff
+        run: |
+          prev_tag=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          if [ -z "$prev_tag" ]; then
+            echo "no previous release tag — publishing unconditionally"
+            echo "apps=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$prev_tag"..HEAD -- src/ Dockerfile pyproject.toml uv.lock; then
+            echo "apps=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "apps=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: [tag, changes]
+    if: needs.tag.outputs.tag != '' && needs.changes.outputs.apps == 'true'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cd-publish's deploy job
+      attestations: write # cd-publish's provenance attestations
+      issues: write # cd-publish's deploy-failed issue
+      security-events: write # cd-publish's Trivy upload
+    uses: ./.github/workflows/cd-publish.yml
+    with:
+      version: ${{ needs.tag.outputs.tag }}

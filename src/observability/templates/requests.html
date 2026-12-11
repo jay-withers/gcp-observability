@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Requests and SLOs · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Requests and SLOs</p>
+<h1>Requests and SLOs</h1>
+<p class="lede">The last {{ WINDOW_DAYS }} days, from Cloud Monitoring.</p>
+{% for app, figures in measured %}
+<h2 class="section-title"><a href="/apps/{{ app.repo }}">{{ app.title }}</a></h2>
+{{ parts.figures_card(figures, app.repo) }}
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,23 @@
+name: ci-python
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # `extras: dev`: pytest is an extra, and `uv run` doesn't install extras.
+    # Not path filtered: a required check that never reports blocks the PR.
+    uses: jay-withers/workflows/.github/workflows/python.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      working-directory: .
+      extras: dev
+      coverage: observability
+      coverage-min: "90"
+      diff-coverage: "90"
+      typecheck: mypy
+      lint: true
+      playwright: true

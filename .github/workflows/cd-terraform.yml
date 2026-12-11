@@ -1,0 +1,28 @@
+name: cd-terraform
+
+# Plans dev on merge; applies only when run by hand. The identity has no project
+# IAM: a grant that needs it belongs in gcp-landingzone.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "mise.toml"
+      - ".github/workflows/cd-terraform.yml"
+  # The manual apply: also re-runs a failed apply, or corrects drift.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    permissions:
+      id-token: write
+      contents: read
+      issues: write # the deploy-failed issue
+    uses: jay-withers/workflows/.github/workflows/terraform-deploy.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      environment: dev
+      cloud: gcp
+      apply: ${{ github.event_name == 'workflow_dispatch' }}

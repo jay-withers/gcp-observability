@@ -1,0 +1,50 @@
+name: ci-terraform
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # pull-requests: read is for the shared workflow's path filter.
+  terraform:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: jay-withers/workflows/.github/workflows/terraform.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      test-directories: '["terraform"]'
+
+  # Reuses validate's path filter rather than a second one, so it starts after
+  # validate.
+  plan:
+    needs: terraform
+    if: needs.terraform.outputs.changed == 'true'
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write # the plan comment
+    uses: jay-withers/workflows/.github/workflows/terraform-deploy.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      environment: dev
+      cloud: gcp
+
+  # Required check for the plan, which the shared workflow's gate doesn't cover.
+  # Skipped counts as success.
+  terraform-plan:
+    needs: plan
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the plan job
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+        run: |
+          echo "plan=$PLAN_RESULT"
+          if [ "$PLAN_RESULT" = "failure" ]; then
+            echo "::error::The Terraform plan failed."
+            exit 1
+          fi

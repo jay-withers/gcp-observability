@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<title>{% block title %}Observability{% endblock %}</title>
+</head>
+<body>
+{% block header %}
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="/">Observability <span class="env">Google Cloud</span></a>
+    {#- Beside the home link, not inside it, so the link's name is stable. -#}
+    {% set version = app_version() %}{% if version %}
+    <span class="version">{{ version }}</span>{% endif %}
+  </div>
+</header>
+{% endblock %}
+<main class="wrap">
+  {% if demo %}<p class="banner"><strong>Demo data.</strong> These numbers are made up: no Google Cloud project is configured.</p>{% endif %}
+  {% block body %}{% endblock %}
+</main>
+{% if charts and chart_library %}
+<script type="application/json" id="chart-data">{{ charts | tojson }}</script>
+<script src="/vendor/echarts.min.js"></script>
+<script src="/static/app.js"></script>
+{% endif %}
+</body>
+</html>

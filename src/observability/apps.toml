@@ -1,0 +1,12 @@
+# The apps the dashboard covers. `repo` is the name a deploy records and the page's address.
+[[app]]
+repo = "health"
+title = "Health"
+project = "jaywithers-health-dev"
+service = "health"
+
+[[app]]
+repo = "gcp-observability"
+title = "Observability"
+project = "jaywithers-observability-dev"
+service = "observability"

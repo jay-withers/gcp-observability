@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Deploys · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Deploys</p>
+<h1>Deploys</h1>
+<p class="lede">The last {{ HISTORY_DAYS }} days.</p>
+{% if deploys and chart_library %}
+<div class="card">
+  <h2>Outcomes per day</h2>
+  <div class="chart" data-chart="deploys" role="img" aria-label="Deploys per day, stacked by outcome"></div>
+</div>
+<h2 class="section-title">Recent</h2>
+{% endif %}
+{{ parts.deploy_list(deploys, now, cut) }}
+
+{% for app, list in revisions %}
+<h2 class="section-title">{{ app.title }}</h2>
+{{ parts.revision_list(list, now) }}
+{% endfor %}
+{% endblock %}

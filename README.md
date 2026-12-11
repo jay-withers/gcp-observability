@@ -1,132 +1,77 @@
-# template-repo-base
+# gcp-observability
 
-A language-agnostic GitHub repository template. It gives a new repo a working
-baseline on day one — pinned tools (mise), generic pre-commit hooks, PR/merge CI
-workflows, Renovate dependency updates, and Conventional Commits enforcement —
-with no application code, so you add your own source and layer
-project-specific tooling on top.
+Dashboards for the apps on Google Cloud: deploys, job runs, errors, requests
+and error budgets. It is the counterpart of
+[observability](https://github.com/jay-withers/observability), and uses nothing
+from Azure, so it keeps working in an Azure outage.
 
-## Getting started
+A Python (FastAPI) app on Cloud Run in `europe-west1`, scaled to zero, behind
+one shared passcode.
 
-1. Create a repo from this template (**Use this template** on GitHub, or `gh
-   repo create --template`).
-2. Once per machine, set up the tools with
-   [jay-withers/toolchain](https://github.com/jay-withers/toolchain)
-   (`bash src/setup.sh`), which installs [mise](https://mise.jdx.dev).
-3. In the repo, install its pinned tools and the git hooks:
+## Pages
 
-   ```bash
-   mise trust && make install   # make install runs `mise install` first
-   ```
+| Page | Shows | Read from |
+| --- | --- | --- |
+| Overview | A tile per app and per view | everything below |
+| An app | A tile each for its deploys, jobs, errors and requests, each opening a page for that app alone | |
+| Deploys | Deploy outcomes over 30 days, and each service's revisions | the `deployments` log, Cloud Run |
+| Jobs | Job runs over 30 days | Cloud Run job executions |
+| Errors | Lines at ERROR or worse over 7 days, grouped by kind | the `estate` log view |
+| Requests and SLOs | Requests, error rate, availability and latency over 28 days | Cloud Monitoring |
 
-`mise.toml` pins every tool this repo's hooks and CI use. CI installs the same
-versions (jay-withers/workflows v1.26.0+), so add a tool there rather than
-installing it by hand.
+A page that can't read something says so in that section and shows the rest.
 
-## Commands
+The apps are listed in `src/observability/apps.toml`. To add one, add its
+entry: `repo` (the name its deploys record), `title`, `project` and `service`.
 
-Run `make` (or `make help`) to list the available targets:
+**Which deploy rows are shown:** only those whose `RunUrl` is shaped like a
+GitHub Actions run of the `jay-withers` repo it names. The run isn't looked up,
+so this drops malformed rows but is no proof against a forged one: anyone who
+can write log entries can write one.
+
+**Targets:** availability 99.5% (requests answered without a 5xx) and latency
+95% within 1,000 ms. The latency figures are read from Cloud Monitoring's
+buckets, so they are close, not exact.
+
+## Run it
 
 ```bash
-make install           # install mise tools and pre-commit hooks (run once after cloning)
-make lint              # run all pre-commit hooks against every file
+mise trust && make install
+make run    # http://localhost:8000, passcode "local", made-up data
+make test
+make e2e    # browser tests, installing Chromium
 ```
 
-## Pre-commit hooks
+`make run` needs no Google credentials. To read the real project instead, sign
+in with `gcloud auth application-default login` and run
+`GCP_PROJECT=jaywithers-observability-dev make run`.
 
-Hooks live in `.pre-commit-config.yaml`, pinned by commit SHA with the tag as a
-frozen comment. They're deliberately language-agnostic:
+## First-time setup
 
-- `pre-commit/pre-commit-hooks` — large-file, case-conflict, merge-conflict,
-  symlink, YAML, end-of-file, trailing-whitespace, line-ending and shebang
-  checks, `forbid-new-submodules`, plus `no-commit-to-branch` (blocks direct
-  commits to `main`). The end-of-file check leaves NuGet's `packages.lock.json`
-  alone: NuGet rewrites it without a final newline on every restore, and a
-  .NET repo's locked restore check (workflows' `dotnet.yml`) would fail on the
-  hook's fix
-- `gitleaks` — secret scanning
-- `actionlint` — GitHub Actions workflow linting
-- `shellcheck` — shell scripts
-- `hadolint` — Dockerfiles, with the binary pinned in `mise.toml`, so no
-  Docker daemon is needed; it only runs once the repo has a Dockerfile
-- `commitlint` — [Conventional Commits](https://www.conventionalcommits.org/),
-  at the `commit-msg` stage
+The project, deploy identity, state bucket, log bucket and image proxy are
+[gcp-landingzone](https://github.com/jay-withers/gcp-landingzone)'s, and the
+repo's `dev` environment variables are
+[github-repos](https://github.com/jay-withers/github-repos)'. Then, in order:
 
-As your repo gains a language, add its formatter/linter hooks here — don't
-remove these. Renovate keeps the frozen hook revisions up to date.
+1. Apply this repo's Terraform: run `cd-terraform` from the Actions tab.
+2. In gcp-landingzone's `bootstrap`, grant the account Terraform output as
+   `runtime_service_account_email` (`observability-app`), and apply:
+   - `roles/logging.viewAccessor` on the log view <!-- docs-check: ignore -->
+     `projects/jaywithers-observability-dev/locations/europe-west1/buckets/estate/views/_AllLogs` <!-- docs-check: ignore -->
+   - `roles/monitoring.viewer` on `jaywithers-observability-dev` <!-- docs-check: ignore -->
+   - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
+3. Set the passcode: run the command `make secrets` prints.
+4. Once a release has published the image, make the package
+   `gcp-observability/observability` **public** (GitHub → Packages → package
+   settings): a new one is private, and Cloud Run has no pull secret.
+5. Run `cd-publish` with the release's tag.
 
-## Commit messages
+## Deploys
 
-Commits must follow [Conventional Commits](https://www.conventionalcommits.org/),
-enforced by commitlint at commit-msg time. The commit type drives the automatic
-version bump on merge (see below). Examples:
+Merging releases a tag and publishes the image. Renovate's releases deploy
+themselves; any other opens a `deploy-pending` issue, and `cd-publish` deploys
+it. Each deploy is smoke-tested on `/health` and `/ready`, and rolled back if
+that fails. `/ready` reads one log entry as the app's account.
 
-```text
-feat: add health check endpoint
-fix: correct retry backoff
-chore: bump dependency
-```
-
-## CI/CD
-
-Workflows are prefixed `ci-` (pull-request checks) or `cd-` (post-merge delivery):
-
-- **`.github/workflows/ci-lint.yml`** — runs all pre-commit hooks on PRs
-  to `main`, by calling the shared reusable workflow
-  `jay-withers/workflows/.github/workflows/pre-commit.yml`. Its status
-  check reports as `pre-commit / Pre-commit`.
-- **`.github/workflows/ci-codeql.yml`** — CodeQL code scanning of the
-  workflows, on PRs, on `main` and weekly. Findings land in Security → Code
-  scanning; the job doesn't fail on them.
-- **`.github/workflows/cd-tag.yml`** — on every merge to `main`, creates a
-  semver tag and matching GitHub release from the Conventional Commits since the
-  last release (default bump: patch), via
-  `jay-withers/workflows/.github/workflows/release.yml`.
-
-Each pins its reusable workflow by commit SHA with the tag as a comment. Add your
-own `ci-*` workflows (build, test, etc.) as you add code, and require their
-checks in branch protection (below).
-
-## Renovate
-
-`renovate.json` extends the shared preset `github>jay-withers/renovate` (see
-[jay-withers/renovate](https://github.com/jay-withers/renovate) for the
-policy: Monday schedule, auto-merge once checks pass, a three-day wait on new
-releases, and the `pre-commit` and `mise` managers that keep hook revisions
-and `mise.toml` current), plus `autoApprove: true`. Its Docker, GitHub
-Actions, Terraform and npm rules switch on by themselves as the repo gains
-those ecosystems. `platformAutomerge` needs repo-level auto-merge to be
-enabled — see [Configuring GitHub](#configuring-github-for-a-repo-created-from-this-template).
-
-## Configuring GitHub for a repo created from this template
-
-Settings that can't be templated as files — repo-level auto-merge, delete
-branch on merge, and a branch-protection ruleset requiring status checks and
-approving reviews — aren't bootstrapped by anything in this template anymore.
-A repo just created from this template gets GitHub's defaults until it's
-added to `var.repos` in
-[jay-withers/github-repos](https://github.com/jay-withers/github-repos)'
-`terraform/terraform.tfvars` and applied — that Terraform root module is now
-the single source of truth for these settings across every jay-withers repo,
-this template included.
-
-## Structure
-
-```text
-mise.toml              # pinned tool versions, used locally and in CI
-.vscode/
-  extensions.json      # recommended VS Code extensions
-.github/
-  workflows/
-    ci-lint.yml        # lints all files on PRs to main (reusable workflow)
-    ci-codeql.yml      # CodeQL over the workflows
-    cd-tag.yml         # auto-tags + releases on merge to main (semver, conventional commits)
-.editorconfig          # baseline editor settings (aligned with pre-commit hooks)
-.gitattributes         # git-level LF normalization
-.pre-commit-config.yaml
-commitlint.config.js   # commitlint (Conventional Commits) config
-renovate.json          # automated dependency updates
-CLAUDE.md              # guidance for Claude Code
-LICENSE
-Makefile
-```
+Terraform plans on merge and is applied by running `cd-terraform`. See
+[terraform/](terraform/).

@@ -1,0 +1,23 @@
+name: schedule-drift
+
+# Nightly drift check: records the plan result as an event, never applies.
+# Staggered minute so the estate's drift checks don't all queue at once.
+on:
+  schedule:
+    - cron: "31 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    permissions:
+      id-token: write
+      contents: read
+      issues: write # a clean plan closes a stale deploy-failed issue
+    uses: jay-withers/workflows/.github/workflows/terraform-deploy.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      environment: dev
+      cloud: gcp
+      drift: true

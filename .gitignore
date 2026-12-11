@@ -13,7 +13,33 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+# Written into the workspace by google-github-actions/auth.
+gha-creds-*.json
 
 # Logs and temp files
 *.log
 tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+
+# ECharts, fetched by `make vendor`.
+vendor/
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json

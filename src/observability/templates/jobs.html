@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Jobs · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Jobs</p>
+<h1>Jobs</h1>
+<p class="lede">Cloud Run job runs over {{ HISTORY_DAYS }} days.</p>
+{% for app, runs in jobs %}
+<h2 class="section-title">{{ app.title }}</h2>
+{{ parts.run_list(runs, now) }}
+{% endfor %}
+{% endblock %}
