@@ -252,7 +252,7 @@ def test_a_deploy_read_that_stops_short_says_so() -> None:
 
 
 def test_a_list_too_long_to_finish_is_refused_rather_than_cut() -> None:
-    google, _ = source(*[Response({"nextPageToken": "more"}) for _ in range(20)])
+    google, _ = source(*[Response({"nextPageToken": "more"}) for _ in range(60)])
     with pytest.raises(Refused, match="pages"):
         google.runs(APP)
 

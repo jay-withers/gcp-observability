@@ -11,7 +11,7 @@ from .model import ErrorLine
 
 _STAMP = re.compile(r"^\s*\[?\d{4}-\d\d-\d\d[T ][\d:.,]+Z?\]?\s*")
 # A single quote beside a letter is an apostrophe.
-_QUOTED = re.compile(r"(?<!\w)'[^'\n]*'(?!\w)|\"[^\"]*\"")
+_QUOTED = re.compile(r"(?<!\w)[bBrR]{0,2}'[^'\n]*'(?!\w)|\"[^\"]*\"")
 _UUID = re.compile(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", re.IGNORECASE)
 _HEX = re.compile(r"\b(?=[0-9a-f]*\d)[0-9a-f]{8,}\b", re.IGNORECASE)
 _DIGITS = re.compile(r"[0-9]+")

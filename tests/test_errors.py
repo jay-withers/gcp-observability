@@ -65,3 +65,7 @@ def test_a_chained_traceback_is_named_by_the_last_exception() -> None:
         + traceback_of("RuntimeError: gave up\n  with detail")
     )
     assert signature(chained) == "RuntimeError: gave up"
+
+
+def test_prefixed_literals_are_masked() -> None:
+    assert signature("bad token b'abc'") == signature("bad token b'xyz'")

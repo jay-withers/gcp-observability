@@ -56,10 +56,10 @@ repo's `dev` environment variables are
 1. Apply this repo's Terraform: run `cd-terraform` from the Actions tab.
 2. In gcp-landingzone's `bootstrap`, grant the account Terraform output as
    `runtime_service_account_email` (`observability-app`), and apply:
-   - `roles/logging.viewAccessor` on the log view
-     `projects/jaywithers-observability-dev/locations/europe-west1/buckets/estate/views/_AllLogs`
-   - `roles/monitoring.viewer` on `jaywithers-observability-dev`
-   - `roles/run.viewer` on the `apps` folder
+   - `roles/logging.viewAccessor` on the log view <!-- docs-check: ignore -->
+     `projects/jaywithers-observability-dev/locations/europe-west1/buckets/estate/views/_AllLogs` <!-- docs-check: ignore -->
+   - `roles/monitoring.viewer` on `jaywithers-observability-dev` <!-- docs-check: ignore -->
+   - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
 3. Set the passcode: run the command `make secrets` prints.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package

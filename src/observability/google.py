@@ -20,6 +20,8 @@ MONITORING = "https://monitoring.googleapis.com/v3"
 TIMEOUT_SECONDS = 20
 MAX_ENTRIES = 1000
 MAX_PAGES = 20
+# Cloud Run keeps up to 1000 executions a job.
+MAX_LIST_PAGES = 60
 
 
 @cache
@@ -168,14 +170,14 @@ class GoogleSource:
 
     def _list(self, url: str, field: str, **params: Any) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
-        for _ in range(MAX_PAGES):
+        for _ in range(MAX_LIST_PAGES):
             page = self._call("GET", url, params=dict(params))
             items += page.get(field, [])
             if not (token := page.get("nextPageToken")):
                 return items
             params["pageToken"] = token
         # Part of a list would pass for the whole, and its order isn't promised.
-        raise Refused(f"more than {MAX_PAGES} pages from {url}")
+        raise Refused(f"more than {MAX_LIST_PAGES} pages from {url}")
 
     def _app_path(self, app: App) -> str:
         return f"{RUN}/projects/{app.project}/locations/{self._region}"
