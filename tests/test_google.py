@@ -10,6 +10,7 @@ import pytest
 from observability.google import GoogleSource
 from observability.settings import App
 from observability.sources import Refused
+from observability.times import parse
 
 APP = App(repo="health", title="Health", project="jaywithers-health-dev", service="health")
 VIEW = "projects/jaywithers-observability-dev/locations/europe-west1/buckets/estate/views/_AllLogs"
@@ -54,7 +55,9 @@ def test_deploys_are_read_from_the_estate_view_and_follow_empty_pages() -> None:
         Response({"nextPageToken": "next"}),
         Response({"entries": [{"jsonPayload": payload, "timestamp": "2026-01-02T00:00:00Z"}]}),
     )
-    assert google.deploys(SINCE) == [{"TimeGenerated": "2026-01-02T00:00:00Z", **payload}]
+    log = google.deploys(SINCE)
+    assert log.rows == [{"TimeGenerated": "2026-01-02T00:00:00Z", **payload}]
+    assert not log.truncated
     method, url, kwargs = session.sent[0]
     assert (method, url) == ("POST", "https://logging.googleapis.com/v2/entries:list")
     body = kwargs["json"]
@@ -231,3 +234,38 @@ def test_no_credentials_is_a_failed_read_not_a_crash_at_start() -> None:
     google = GoogleSource(no_session, project="p", region="r", environment="dev")
     with pytest.raises(RuntimeError):
         google.ping()
+
+
+def test_a_payload_cannot_pose_as_the_entrys_own_time() -> None:
+    entry = {"timestamp": "2026-01-02T00:00:00Z", "jsonPayload": {"TimeGenerated": "forged"}}
+    google, _ = source(Response({"entries": [entry]}))
+    assert google.deploys(SINCE).rows == [{"TimeGenerated": "2026-01-02T00:00:00Z"}]
+
+
+def test_a_time_out_of_range_is_no_time() -> None:
+    assert parse("9999-12-31T23:59:59-23:59") is None
+
+
+def test_a_deploy_read_that_stops_short_says_so() -> None:
+    google, _ = source(*[Response({"nextPageToken": "more"}) for _ in range(20)])
+    assert google.deploys(SINCE).truncated
+
+
+def test_a_list_too_long_to_finish_is_refused_rather_than_cut() -> None:
+    google, _ = source(*[Response({"nextPageToken": "more"}) for _ in range(20)])
+    with pytest.raises(Refused, match="pages"):
+        google.runs(APP)
+
+
+def test_a_revision_deployed_by_digest_takes_its_version_from_the_environment() -> None:
+    container = {
+        "image": "ghcr.io/jay-withers/health@sha256:abc",
+        "env": [{"name": "OTHER", "value": "x"}, {"name": "IMAGE_TAG", "value": "v2.3.4"}],
+    }
+    revision = {
+        "name": "a/revisions/health-1",
+        "createTime": "2026-01-01T00:00:00Z",
+        "containers": [container],
+    }
+    google, _ = source(Response({"revisions": [revision]}))
+    assert google.revisions(APP)[0].version == "v2.3.4"

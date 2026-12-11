@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,14 @@ class Deploy:
     lead_seconds: float | None
     commit: str
     run_url: str
+
+
+@dataclass(frozen=True)
+class DeployLog:
+    """`deployments` payloads, newest first; `truncated` when older ones weren't read."""
+
+    rows: list[dict[str, Any]]
+    truncated: bool
 
 
 @dataclass(frozen=True)

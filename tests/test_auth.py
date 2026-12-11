@@ -23,9 +23,21 @@ def test_a_signed_out_visitor_is_sent_to_sign_in_from_every_other_route(
     assert direct <= PUBLIC
     assert {r.path for r in routes.public.routes} == {"/login"}  # type: ignore[attr-defined]
     gated = [r.path for r in routes.router.routes]  # type: ignore[attr-defined]
-    assert {"/", "/apps/{repo}", "/deploys", "/jobs", "/errors", "/requests"} <= set(gated)
+    pages = {
+        "/",
+        "/apps/{repo}",
+        "/apps/{repo}/{view}",
+        "/deploys",
+        "/jobs",
+        "/errors",
+        "/requests",
+    }
+    assert pages <= set(gated)
     for route in gated:
-        for path in (route.format(repo="health"), route.format(repo="nope")):
+        for path in (
+            route.format(repo="health", view="jobs"),
+            route.format(repo="nope", view="nope"),
+        ):
             response = anonymous.get(path, follow_redirects=False)
             assert (response.status_code, response.headers.get("location")) == (303, "/login"), path
     assert source.calls == []

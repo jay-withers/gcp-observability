@@ -15,7 +15,10 @@ _REPO = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 
 
 def from_run_of_its_repo(repo: str, run_url: str) -> bool:
-    """Anyone who can write log entries can forge a row; one naming no real run is dropped."""
+    """Whether the URL is shaped like a run of `repo`'s own.
+
+    The run isn't looked up, so whoever can write the log can still forge a row.
+    """
     if not _REPO.fullmatch(repo):
         return False
     pattern = (

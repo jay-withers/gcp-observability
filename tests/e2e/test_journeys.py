@@ -12,6 +12,10 @@ PAGES = [
     "/",
     "/apps/health",
     "/apps/gcp-observability",
+    "/apps/health/deploys",
+    "/apps/health/jobs",
+    "/apps/health/errors",
+    "/apps/health/requests",
     "/deploys",
     "/jobs",
     "/errors",
@@ -43,9 +47,31 @@ def test_a_tile_opens_its_apps_page(signed_in: Page) -> None:
     assert overflow <= 0
 
 
-@pytest.mark.parametrize("path", ["/apps/health", "/deploys", "/requests"])
+@pytest.mark.parametrize("path", ["/apps/health/requests", "/deploys", "/requests"])
 def test_the_charts_draw(signed_in: Page, path: str) -> None:
     if not LIBRARY.is_file():
         pytest.skip("no chart library: `make vendor` fetches it")
     signed_in.goto(path)
     expect(signed_in.locator("[data-chart] svg").first).to_be_visible()
+
+
+# Records what the charts are asked to draw, in place of the library.
+STUB = """window.drawn = [];
+window.echarts = { init: () => ({
+  setOption: (o) => window.drawn.push(o), resize() {}, dispose() {} }) };"""
+
+
+def test_an_empty_day_draws_no_bar_border_over_the_baseline(signed_in: Page) -> None:
+    if not LIBRARY.is_file():
+        pytest.skip("no chart library: `make vendor` fetches it")
+    signed_in.route(
+        "**/vendor/echarts.min.js",
+        lambda route: route.fulfill(body=STUB, content_type="text/javascript"),
+    )
+    signed_in.goto("/deploys")
+    empty = signed_in.evaluate(
+        """() => window.drawn.flatMap((o) => o.series.flatMap((s) => s.data
+             .filter((d) => (d.value ?? d) === 0)
+             .map((d) => (d.itemStyle ?? s.itemStyle).borderWidth)))"""
+    )
+    assert empty and set(empty) == {0}

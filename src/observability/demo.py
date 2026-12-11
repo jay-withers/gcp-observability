@@ -8,7 +8,7 @@ from typing import Any
 
 from . import times
 from .deploys import OWNER
-from .model import ErrorLine, ErrorLog, Revision, Run, Traffic
+from .model import DeployLog, ErrorLine, ErrorLog, Revision, Run, Traffic
 from .settings import App, apps
 
 _JOBS = {"health": ("health-insight", "health-garmin", "health-backup")}
@@ -20,7 +20,7 @@ class DemoSource:
     def __init__(self, now: Any) -> None:
         self._now = now
 
-    def deploys(self, since: datetime) -> list[dict[str, Any]]:
+    def deploys(self, since: datetime) -> DeployLog:
         rng, now, rows = random.Random(1), self._now(), []  # noqa: S311
         for app in apps():
             for number in range(8, 0, -1):
@@ -39,7 +39,7 @@ class DemoSource:
                         "LeadTimeSec": rng.randint(200, 3000),
                     }
                 )
-        return rows
+        return DeployLog(rows, truncated=False)
 
     def revisions(self, app: App) -> list[Revision]:
         return [

@@ -28,15 +28,19 @@ appkit has no base dependencies; take only its `web` and `gcp` extras.
   here can't grant them. Renaming the account breaks them.
 - **Logs are read through the `estate` log view**, which is all the account may
   read. `resourceNames` must name the view, not the project.
-- **Cloud Logging allows 60 reads a minute**, so successful reads are cached
-  (`CACHE_TTL_SECONDS`), the public `/ready` included. A new read goes through
+- **Cloud Logging allows 60 reads a minute**, so reads are cached
+  (`CACHE_TTL_SECONDS`, a failure for 30s at most), the public `/ready`
+  included, and callers arriving together share one. A new read goes through
   `Cached`, and its arguments must hold still between page loads.
 - **`entries.list` can return an empty page with a next page token.** Follow it.
 - **A read may fail on any page**: routes call sources through `_read`, which
   gives `None`, and templates then say "Couldn't read". `None` is never shown
   as empty or zero.
-- **A `deployments` row is believed only with a run URL of the repo it names**
-  (`deploys.trusted`). Every page that shows deploys goes through it.
+- **A read cut short is never shown as whole**: logs carry `truncated`, which
+  every count and "none" must honour; the other lists are refused instead.
+- **A `deployments` row is shown only with a run URL shaped like one of the repo
+  it names** (`deploys.trusted`). That isn't proof the run exists. Every page
+  that shows deploys goes through it.
 - **No `GCP_PROJECT` means demo data**, which `/ready` refuses on Cloud Run
   unless `DEMO=true`. A new read needs demo data in `demo.py`.
 - **Public paths must not end in `z`.** Cloud Run's front end may answer them

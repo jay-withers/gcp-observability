@@ -5,17 +5,36 @@
 <p class="crumb"><a href="/">Overview</a> › {{ app.title }}</p>
 <h1>{{ app.title }}</h1>
 <p class="lede">{{ app.project }}</p>
+<p>{{ parts.badges(t.badges) }}</p>
 
-<h2 class="section-title">Latest deploys</h2>
-{{ parts.deploy_list(deploys, now) }}
-<div class="grid">{{ parts.revision_list(revisions, now) }}</div>
-
-<h2 class="section-title">Job runs</h2>
-{{ parts.run_list(runs, now) }}
-
-<h2 class="section-title">Requests and error rate</h2>
-{{ parts.figures_card(figures, "requests") }}
-
-<h2 class="section-title">Errors</h2>
-{{ parts.error_list(log, now) }}
+<div class="nav-tiles pair">
+  <a class="card nav-tile" href="/apps/{{ app.repo }}/deploys">
+    <div class="head"><span class="title">Deploys</span><span class="go" aria-hidden="true">›</span></div>
+    {{ parts.release(t, cut, now) }}
+  </a>
+  <a class="card nav-tile" href="/apps/{{ app.repo }}/jobs">
+    <div class="head"><span class="title">Jobs</span><span class="go" aria-hidden="true">›</span></div>
+    {% if t.failing is none %}<div class="value small">Couldn't read the job runs</div>
+    {% elif not t.runs %}<div class="value small">No job runs in {{ HISTORY_DAYS }} days</div>
+    {% else %}<div class="value">{{ t.failing | length }}</div><div class="label">failing now</div>
+    <div class="meta foot">{% if t.failing %}{{ t.failing | map(attribute="job") | join(", ") }} failing{% else %}{{ t.runs | length }} runs in {{ HISTORY_DAYS }} days{% endif %}</div>
+    {% endif %}
+  </a>
+  <a class="card nav-tile" href="/apps/{{ app.repo }}/errors">
+    <div class="head"><span class="title">Errors</span><span class="go" aria-hidden="true">›</span></div>
+    {% if t.errors is none %}<div class="value small">Couldn't read the error logs</div>
+    {% elif t.errors.truncated and not t.errors.lines %}<div class="value small">Errors incomplete</div>
+    {% else %}<div class="value">{{ t.errors.lines | length }}{{ "+" if t.errors.truncated }}</div><div class="label">lines in {{ ERROR_DAYS }} days</div>
+    {% if t.errors.groups %}<div class="meta foot">{{ t.errors.groups | length }} kind{{ "s" if t.errors.groups | length != 1 }} of error</div>{% endif %}
+    {% endif %}
+  </a>
+  <a class="card nav-tile" href="/apps/{{ app.repo }}/requests">
+    <div class="head"><span class="title">Requests and SLOs</span><span class="go" aria-hidden="true">›</span></div>
+    {% if t.figures is none %}<div class="value small">Couldn't read the request metrics</div>
+    {% elif not t.figures.total %}<div class="value small">No requests in {{ WINDOW_DAYS }} days</div>
+    {% else %}<div class="value">{{ "{:,}".format(t.figures.total) }}</div><div class="label">requests in {{ WINDOW_DAYS }} days</div>
+    <div class="meta foot">{{ parts.percent(t.figures.error_rate) }} errors · {{ parts.percent(t.figures.availability.ratio) }} available</div>
+    {% endif %}
+  </a>
+</div>
 {% endblock %}

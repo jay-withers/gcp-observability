@@ -22,14 +22,15 @@ PAGES = [
     "/errors",
     "/requests",
 ]
+APP_PAGES = [f"/apps/health/{view}" for view in ("deploys", "jobs", "errors", "requests")]
 
 # What each source call is called when it is refused, and the pages that make it.
 REFUSALS = {
-    "deploys": ("deploy events", ["/apps/health", "/deploys"]),
-    "revisions": ("Cloud Run revisions", ["/apps/health", "/deploys"]),
-    "runs": ("job runs", ["/apps/health", "/jobs"]),
-    "errors": ("error logs", ["/apps/health", "/errors"]),
-    "requests": ("request metrics", ["/apps/health", "/requests"]),
+    "deploys": ("deploy events", ["/apps/health", "/apps/health/deploys", "/deploys"]),
+    "revisions": ("Cloud Run revisions", ["/apps/health/deploys", "/deploys"]),
+    "runs": ("job runs", ["/apps/health", "/apps/health/jobs", "/jobs"]),
+    "errors": ("error logs", ["/apps/health", "/apps/health/errors", "/errors"]),
+    "requests": ("request metrics", ["/apps/health", "/apps/health/requests", "/requests"]),
 }
 
 
@@ -44,27 +45,42 @@ def test_an_apps_page_shows_its_deploy_runs_errors_and_request_figures(
 ) -> None:
     page = client.get("/apps/health").text
     assert "v1.2.3" in page  # the latest deploy
-    assert "health-00007-abc" in page  # and revision
-    assert "health-backup-fail1" in page
-    assert "garmin sync exploded" in page
+    assert "health-backup failing" in page
+    assert "1 kind of error" in page
     assert "1,000" in page  # requests
     assert "1.00%" in page  # error rate
 
 
+# Where each source's rows show for one app.
+SHOWN = {
+    "deploys": ("deploys", "v1.2.3"),
+    "revisions": ("deploys", "health-00007-abc"),
+    "runs": ("jobs", "health-backup-fail1"),
+    "errors": ("errors", "garmin sync exploded"),
+    "requests": ("requests", "1.00%"),
+}
+
+
+def test_an_apps_own_pages_show_its_rows(client: TestClient) -> None:
+    for view, text in SHOWN.values():
+        assert text in client.get(f"/apps/health/{view}").text, view
+
+
 def test_an_apps_page_shows_only_its_own_rows(client: TestClient, source: FakeSource) -> None:
     source.rows = [deploy_row(), deploy_row("gcp-observability", Version="v0.4.4")]
-    page = client.get("/apps/gcp-observability").text
-    assert "v0.4.4" in page
-    assert "v1.2.3" not in page
-    assert "garmin sync exploded" not in page
-    assert "health-backup-fail1" not in page
+    for view in ("", "/deploys", "/jobs", "/errors"):
+        page = client.get(f"/apps/gcp-observability{view}").text
+        assert "v1.2.3" not in page, view
+        assert "garmin sync exploded" not in page, view
+        assert "health-backup-fail1" not in page, view
+    assert "v0.4.4" in client.get("/apps/gcp-observability").text
 
 
 def test_an_unknown_app_is_not_found(client: TestClient) -> None:
     assert client.get("/apps/nope").status_code == 404
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", PAGES + APP_PAGES)
 def test_every_page_renders_when_everything_is_refused(
     client: TestClient, source: FakeSource, path: str
 ) -> None:
@@ -87,16 +103,8 @@ def test_a_refused_source_says_so_and_the_other_sections_still_show(
         for other, (phrase, _) in REFUSALS.items():
             if other != refused:
                 assert f"Couldn't read the {phrase}" not in response.text, path
-    app_page = client.get("/apps/health").text
-    shown = {
-        "deploys": "v1.2.3",
-        "revisions": "health-00007-abc",
-        "runs": "health-backup-fail1",
-        "errors": "garmin sync exploded",
-        "requests": "1.00%",
-    }
-    for name, text in shown.items():
-        assert (text in app_page) is (name != refused), name
+    for name, (view, text) in SHOWN.items():
+        assert (text in client.get(f"/apps/health/{view}").text) is (name != refused), name
 
 
 def test_a_surprise_from_a_source_is_not_a_500(client: TestClient, source: FakeSource) -> None:

@@ -13,7 +13,7 @@ one shared passcode.
 | Page | Shows | Read from |
 | --- | --- | --- |
 | Overview | A tile per app and per view | everything below |
-| An app | Its latest deploys and revisions, job runs, request figures and errors | |
+| An app | A tile each for its deploys, jobs, errors and requests, each opening a page for that app alone | |
 | Deploys | Deploy outcomes over 30 days, and each service's revisions | the `deployments` log, Cloud Run |
 | Jobs | Job runs over 30 days | Cloud Run job executions |
 | Errors | Lines at ERROR or worse over 7 days, grouped by kind | the `estate` log view |
@@ -24,9 +24,10 @@ A page that can't read something says so in that section and shows the rest.
 The apps are listed in `src/observability/apps.toml`. To add one, add its
 entry: `repo` (the name its deploys record), `title`, `project` and `service`.
 
-**Which deploy rows are believed:** anyone who can write log entries can write
-one, so a row shows only when its `RunUrl` is a GitHub Actions run of the
-`jay-withers` repo it names.
+**Which deploy rows are shown:** only those whose `RunUrl` is shaped like a
+GitHub Actions run of the `jay-withers` repo it names. The run isn't looked up,
+so this drops malformed rows but is no proof against a forged one: anyone who
+can write log entries can write one.
 
 **Targets:** availability 99.5% (requests answered without a 5xx) and latency
 95% within 1,000 ms. The latency figures are read from Cloud Monitoring's
@@ -42,8 +43,8 @@ make e2e    # browser tests, installing Chromium
 ```
 
 `make run` needs no Google credentials. To read the real project instead, sign
-in with `gcloud auth application-default login` and start it with
-`GCP_PROJECT=jaywithers-observability-dev uv run observability serve`.
+in with `gcloud auth application-default login` and run
+`GCP_PROJECT=jaywithers-observability-dev make run`.
 
 ## First-time setup
 
@@ -59,7 +60,7 @@ repo's `dev` environment variables are
      `projects/jaywithers-observability-dev/locations/europe-west1/buckets/estate/views/_AllLogs`
    - `roles/monitoring.viewer` on `jaywithers-observability-dev`
    - `roles/run.viewer` on the `apps` folder
-3. Set the passcode: `make init`, then run the command `make secrets` prints.
+3. Set the passcode: run the command `make secrets` prints.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.

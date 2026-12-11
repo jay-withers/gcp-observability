@@ -5,13 +5,16 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future
 from datetime import datetime
 from typing import Any, Protocol, TypeVar
 
-from .model import ErrorLog, Revision, Run, Traffic
+from .model import DeployLog, ErrorLog, Revision, Run, Traffic
 from .settings import App
 
 T = TypeVar("T")
+
+FAILURE_TTL_SECONDS = 30
 
 
 class Refused(Exception):
@@ -19,7 +22,7 @@ class Refused(Exception):
 
 
 class Source(Protocol):
-    def deploys(self, since: datetime) -> list[dict[str, Any]]: ...
+    def deploys(self, since: datetime) -> DeployLog: ...
 
     def revisions(self, app: App) -> list[Revision]: ...
 
@@ -33,7 +36,7 @@ class Source(Protocol):
 
 
 class Cached:
-    """Reuses successful reads for `ttl` seconds."""
+    """Makes one call per read at a time and reuses it, a failure only briefly."""
 
     def __init__(
         self, source: Source, ttl: float, clock: Callable[[], float] = time.monotonic
@@ -41,7 +44,7 @@ class Cached:
         self._source = source
         self._ttl = ttl
         self._clock = clock
-        self._entries: dict[tuple[Any, ...], tuple[float, Any]] = {}
+        self._entries: dict[tuple[Any, ...], tuple[float, Future[Any]]] = {}
         self._lock = threading.Lock()
 
     def _read(self, read: Callable[..., T], *args: Any) -> T:
@@ -50,14 +53,28 @@ class Cached:
             expired = [k for k, (until, _) in self._entries.items() if until <= self._clock()]
             for old in expired:
                 del self._entries[old]
-            if key in self._entries:
-                return self._entries[key][1]
-        value = read(*args)
-        with self._lock:
-            self._entries[key] = (self._clock() + self._ttl, value)
-        return value
+            if entry := self._entries.get(key):
+                future = entry[1]
+            else:
+                future = Future()
+                self._entries[key] = (float("inf"), future)
+        if not entry:
+            try:
+                value = read(*args)
+            except BaseException as exc:
+                self._expire(key, future, min(self._ttl, FAILURE_TTL_SECONDS))
+                future.set_exception(exc)
+            else:
+                self._expire(key, future, self._ttl)
+                future.set_result(value)
+        result: T = future.result()
+        return result
 
-    def deploys(self, since: datetime) -> list[dict[str, Any]]:
+    def _expire(self, key: tuple[Any, ...], future: Future[Any], ttl: float) -> None:
+        with self._lock:
+            self._entries[key] = (self._clock() + ttl, future)
+
+    def deploys(self, since: datetime) -> DeployLog:
         return self._read(self._source.deploys, since)
 
     def revisions(self, app: App) -> list[Revision]:

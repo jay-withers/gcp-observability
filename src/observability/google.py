@@ -9,7 +9,7 @@ from functools import cache
 from typing import Any
 
 from . import times
-from .model import ErrorLine, ErrorLog, Revision, Run, Traffic
+from .model import DeployLog, ErrorLine, ErrorLog, Revision, Run, Traffic
 from .settings import App
 from .sources import Refused
 
@@ -32,9 +32,13 @@ def authorised_session() -> Any:
     return AuthorizedSession(credentials)
 
 
-def _tag(image: str) -> str:
-    name = image.partition("@")[0].rsplit("/", 1)[-1]
-    return name.partition(":")[2]
+def _version(container: dict[str, Any]) -> str:
+    name = container.get("image", "").partition("@")[0].rsplit("/", 1)[-1]
+    if tag := name.partition(":")[2]:
+        return str(tag)
+    # Cloud Run may keep only the digest; `make deploy` sets this beside the image.
+    env = {e.get("name"): e.get("value", "") for e in container.get("env", [])}
+    return str(env.get("IMAGE_TAG", ""))
 
 
 def _message(entry: dict[str, Any]) -> str:
@@ -116,15 +120,17 @@ class GoogleSource:
             body["pageToken"] = token
         return entries[:limit], bool(token)
 
-    def deploys(self, since: datetime) -> list[dict[str, Any]]:
+    def deploys(self, since: datetime) -> DeployLog:
         # Only this project's log: another app's identity can't write to it by accident.
-        entries, _ = self._entries(
+        entries, truncated = self._entries(
             f'logName="projects/{self._project}/logs/deployments"'
             f' AND jsonPayload.Environment="{self._environment}"'
             f' AND timestamp>="{times.stamp(since)}"',
             MAX_ENTRIES,
         )
-        return [{"TimeGenerated": e.get("timestamp"), **e.get("jsonPayload", {})} for e in entries]
+        # The entry's own time last: a payload can't be trusted to carry one.
+        rows = [{**e.get("jsonPayload", {}), "TimeGenerated": e.get("timestamp")} for e in entries]
+        return DeployLog(rows, truncated)
 
     def errors(self, since: datetime, project: str | None) -> ErrorLog:
         filter_ = f'severity>=ERROR AND timestamp>="{times.stamp(since)}"'
@@ -166,9 +172,10 @@ class GoogleSource:
             page = self._call("GET", url, params=dict(params))
             items += page.get(field, [])
             if not (token := page.get("nextPageToken")):
-                break
+                return items
             params["pageToken"] = token
-        return items
+        # Part of a list would pass for the whole, and its order isn't promised.
+        raise Refused(f"more than {MAX_PAGES} pages from {url}")
 
     def _app_path(self, app: App) -> str:
         return f"{RUN}/projects/{app.project}/locations/{self._region}"
@@ -206,7 +213,7 @@ class GoogleSource:
                 revisions.append(
                     Revision(
                         item.get("name", "").rsplit("/", 1)[-1],
-                        _tag(containers[0].get("image", "")),
+                        _version(containers[0]),
                         created,
                     )
                 )

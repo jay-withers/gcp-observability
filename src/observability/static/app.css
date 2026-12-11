@@ -6,7 +6,7 @@
   --surface: #fcfcfb;
   --ink: #0b0b0b;
   --ink-2: #52514e;
-  --muted: #898781;
+  --muted: #6b6a65;
   --grid: #e1e0d9;
   --axis: #c3c2b7;
   --ring: rgba(11, 11, 11, 0.10);
@@ -102,8 +102,7 @@ ol.recent .what.wraps { white-space: normal; overflow-wrap: anywhere; }
 ol.recent .what small { font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 ol.recent .when { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
 ol.recent .how { font-size: 13px; color: var(--ink-2); }
-ol.recent a { text-decoration: none; }
-ol.recent a:hover .what { text-decoration: underline; }
+ol.recent a .what { text-decoration: underline; text-underline-offset: 3px; }
 
 .section-title { font-size: 15px; font-weight: 600; margin: 22px 0 10px; }
 .empty { color: var(--muted); font-size: 14px; padding: 24px 0; text-align: center; }

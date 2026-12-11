@@ -12,7 +12,7 @@
 </div>
 <h2 class="section-title">Recent</h2>
 {% endif %}
-{{ parts.deploy_list(none if deploys is none else deploys[:50], now) }}
+{{ parts.deploy_list(deploys, now, cut) }}
 
 {% for app, list in revisions %}
 <h2 class="section-title">{{ app.title }}</h2>

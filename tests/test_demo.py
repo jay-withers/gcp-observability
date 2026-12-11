@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from observability.api.main import create_app
 
 from .conftest import clear_caches, sign_in
-from .test_pages import PAGES
+from .test_pages import APP_PAGES, PAGES
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def demo(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(create_app(), base_url="https://testserver")
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", PAGES + APP_PAGES)
 def test_every_page_renders_demo_data_behind_the_passcode(demo: TestClient, path: str) -> None:
     assert demo.get(path, follow_redirects=False).status_code == 303
     response = sign_in(demo).get(path)
@@ -33,8 +33,9 @@ def test_every_page_renders_demo_data_behind_the_passcode(demo: TestClient, path
 
 
 def test_demo_data_covers_every_section(demo: TestClient) -> None:
-    page = sign_in(demo).get("/apps/health").text
-    for empty in ("No deploys", "No job runs", "No errors", "No requests"):
+    sign_in(demo)
+    page = "".join(demo.get(path).text for path in ("/apps/health", *APP_PAGES))
+    for empty in ("No successful", "No deploys", "No job runs", "No errors", "No requests"):
         assert empty not in page
 
 

@@ -1,0 +1,52 @@
+"""The targets that read Terraform's outputs, with a stand-in `terraform`."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# Outputs exist only once the state backend is configured, as with the real one.
+TERRAFORM = """#!/bin/sh
+case "$*" in
+  *" init "*-backend-config=*) touch "$FAKE_STATE/ready" ;;
+  *" output "*) [ -f "$FAKE_STATE/ready" ] && [ -z "$FAKE_UNAPPLIED" ] || exit 1; echo value ;;
+esac
+"""
+
+
+def make(tmp_path: Path, target: str, **env: str) -> subprocess.CompletedProcess[str]:
+    fake = tmp_path / "bin" / "terraform"
+    fake.parent.mkdir(exist_ok=True)
+    fake.write_text(TERRAFORM)
+    fake.chmod(0o755)
+    inherited = {k: v for k, v in os.environ.items() if not k.startswith("MAKE")}
+    return subprocess.run(
+        ["make", "-C", str(ROOT), "--no-print-directory", target],
+        capture_output=True,
+        text=True,
+        env={
+            **inherited,
+            "PATH": f"{fake.parent}:{os.environ['PATH']}",
+            "FAKE_STATE": str(tmp_path),
+            **env,
+        },
+    )
+
+
+@pytest.mark.parametrize(("target", "shown"), [("secrets", "--project value "), ("url", "value")])
+def test_reading_an_output_configures_the_backend_first(
+    tmp_path: Path, target: str, shown: str
+) -> None:
+    result = make(tmp_path, target)
+    assert result.returncode == 0, result.stderr
+    assert shown in result.stdout
+
+
+@pytest.mark.parametrize("target", ["secrets", "url"])
+def test_a_missing_output_fails_the_target(tmp_path: Path, target: str) -> None:
+    assert make(tmp_path, target, FAKE_UNAPPLIED="1").returncode != 0

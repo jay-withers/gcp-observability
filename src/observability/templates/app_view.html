@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}{{ title }} · {{ app.title }} · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › <a href="/apps/{{ app.repo }}">{{ app.title }}</a> › {{ title }}</p>
+<h1>{{ title }}</h1>
+<p class="lede">{{ app.title }}</p>
+{% if view == "deploys" %}
+{{ parts.deploy_list(deploys, now, cut) }}
+<div class="grid">{{ parts.revision_list(revisions, now) }}</div>
+{% elif view == "jobs" %}{{ parts.run_list(runs, now) }}
+{% elif view == "errors" %}{{ parts.error_list(log, now) }}
+{% else %}{{ parts.figures_card(figures, "requests") }}
+{% endif %}
+{% endblock %}

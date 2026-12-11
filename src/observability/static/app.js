@@ -36,7 +36,9 @@
       yAxis: axis({ type: "value", minInterval: 1 }),
       series: chart.series.map(function (s) {
         return {
-          name: s.name, type: "bar", stack: "all", barMaxWidth: 18, data: s.data,
+          name: s.name, type: "bar", stack: "all", barMaxWidth: 18,
+          // A border on an empty bar would paint over the baseline.
+          data: s.data.map(function (v) { return v || { value: 0, itemStyle: { borderWidth: 0 } }; }),
           itemStyle: { color: token(s.token), borderColor: token("--surface"), borderWidth: 1 },
         };
       }),

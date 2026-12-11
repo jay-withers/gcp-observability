@@ -53,9 +53,9 @@ vendor/echarts.min.js: Dockerfile
 
 # Browsers treat localhost as secure, so the Secure cookie works over http.
 # A failed chart download only costs the charts.
-run: ## Serve demo data on PORT (default 8000), passcode "local"
+run: ## Serve on PORT (default 8000), passcode "local"; demo data unless GCP_PROJECT is set
 	-@$(MAKE) --no-print-directory vendor
-	DEMO=true APP_PASSCODE=$${APP_PASSCODE:-local} uv run observability serve --reload --port "$(or $(PORT),8000)"
+	APP_PASSCODE=$${APP_PASSCODE:-local} uv run observability serve --reload --port "$(or $(PORT),8000)"
 
 selfcheck: ## Read every source once as the app would (GCP_PROJECT and credentials needed for real ones)
 	uv run observability selfcheck
@@ -105,16 +105,21 @@ smoke: ## Check IMAGE_TAG is live and ready (IMAGE_TAG required)
 		"$$($(TF_OUTPUT) image_repository)" \
 		service:"$$($(TF_OUTPUT) service_name)"
 
+# These read outputs, which need the state backend that `make init` leaves out.
 url: ## Print the application's URL
-	@$(TF_OUTPUT) app_url; echo
+	@$(TF_INIT) >/dev/null
+	@$(TF_OUTPUT) app_url && echo
 
 logs: ## Tail the deployed service's logs
+	@$(TF_INIT) >/dev/null
 	gcloud beta run services logs tail "$$($(TF_OUTPUT) service_name)" $(GCP_WHERE)
 
 # `$(cat)` takes the value from the keyboard (end with Ctrl-D) without the newline,
 # so it is never part of a command line.
 secrets: ## Print the command that sets the passcode
-	@echo "printf %s \"\$$(cat)\" | gcloud secrets versions add APP-PASSCODE --project $$($(TF_OUTPUT) project_id) --data-file=-"
+	@$(TF_INIT) >/dev/null
+	@project="$$($(TF_OUTPUT) project_id)" && \
+		echo "printf %s \"\$$(cat)\" | gcloud secrets versions add APP-PASSCODE --project $$project --data-file=-"
 
 init: ## terraform init, without configuring the state backend
 	terraform -chdir=$(TF_DIR) init -backend=false

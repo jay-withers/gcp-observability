@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from observability import settings as settings_module
 from observability.api.main import create_app
-from observability.model import ErrorLine, ErrorLog, Revision, Run, Traffic
+from observability.model import DeployLog, ErrorLine, ErrorLog, Revision, Run, Traffic
 from observability.sources import Refused
 
 PASSCODE = "test-passcode"
@@ -46,15 +46,16 @@ class FakeSource:
         self.refuse: set[str] = set()
         self.calls: list[str] = []
         self.rows = [deploy_row()]
+        self.cut = False
 
     def _call(self, name: str) -> None:
         self.calls.append(name)
         if name in self.refuse:
             raise Refused(f"403 from {name}")
 
-    def deploys(self, since: datetime) -> list[dict[str, object]]:
+    def deploys(self, since: datetime) -> DeployLog:
         self._call("deploys")
-        return self.rows
+        return DeployLog(self.rows, truncated=self.cut)
 
     def revisions(self, app: settings_module.App) -> list[Revision]:
         self._call("revisions")
