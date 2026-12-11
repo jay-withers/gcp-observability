@@ -160,9 +160,8 @@ class GoogleSource:
             },
         )
 
-    def _list(self, url: str, field: str) -> list[dict[str, Any]]:
+    def _list(self, url: str, field: str, **params: Any) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
-        params: dict[str, Any] = {"pageSize": 100}
         for _ in range(MAX_PAGES):
             page = self._call("GET", url, params=dict(params))
             items += page.get(field, [])
@@ -177,7 +176,9 @@ class GoogleSource:
     def runs(self, app: App) -> list[Run]:
         runs = []
         # `-` is every job in the project.
-        for item in self._list(f"{self._app_path(app)}/jobs/-/executions", "executions"):
+        for item in self._list(
+            f"{self._app_path(app)}/jobs/-/executions", "executions", pageSize=100
+        ):
             parts = item.get("name", "").split("/")
             created = times.parse(item.get("createTime"))
             if created is None or len(parts) < 4:
@@ -199,7 +200,7 @@ class GoogleSource:
     def revisions(self, app: App) -> list[Revision]:
         url = f"{self._app_path(app)}/services/{app.service}/revisions"
         revisions = []
-        for item in self._list(url, "revisions"):
+        for item in self._list(url, "revisions", pageSize=100):
             if created := times.parse(item.get("createTime")):
                 containers = item.get("containers") or [{}]
                 revisions.append(
@@ -227,17 +228,7 @@ class GoogleSource:
             "aggregation.crossSeriesReducer": "REDUCE_SUM",
             **{f"aggregation.{key}": value for key, value in aggregation.items()},
         }
-        return self._list_series(url, params)
-
-    def _list_series(self, url: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        series: list[dict[str, Any]] = []
-        for _ in range(MAX_PAGES):
-            page = self._call("GET", url, params=dict(params))
-            series += page.get("timeSeries", [])
-            if not (token := page.get("nextPageToken")):
-                break
-            params["pageToken"] = token
-        return series
+        return self._list(url, "timeSeries", **params)
 
     def requests(self, app: App, since: datetime) -> Traffic:
         now = datetime.now(UTC)

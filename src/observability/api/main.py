@@ -45,7 +45,7 @@ def create_app(source: Source | None = None) -> FastAPI:
     app.state.source = cached = Cached(source or make_source(cfg), cfg.cache_ttl_seconds)
 
     def ready() -> None:
-        if source is None and on_cloud_run() and cfg.use_demo and not cfg.demo:
+        if on_cloud_run() and not (cfg.gcp_project or cfg.demo):
             raise RuntimeError("GCP_PROJECT is not set, so this would serve demo data")
         cached.ping()
 

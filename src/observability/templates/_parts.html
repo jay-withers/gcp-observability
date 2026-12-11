@@ -93,7 +93,7 @@
   {% if figures is none %}{{ unread("request metrics") }}
   {% elif not figures.total %}<p class="empty">No requests in the last {{ WINDOW_DAYS }} days.</p>
   {% else %}
-  <div class="tiles four">
+  <div class="tiles">
     <div class="tile"><div class="label">Requests</div><div class="value">{{ "{:,}".format(figures.total) }}</div></div>
     <div class="tile"><div class="label">Error rate (5xx)</div><div class="value">{{ percent(figures.error_rate) }}</div></div>
     <div class="tile">
