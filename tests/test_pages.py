@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
+
+from observability.model import ErrorLog
+from observability.settings import App
+from observability.sources import Refused
 
 from .conftest import FakeSource, deploy_row
 
@@ -130,3 +136,33 @@ def test_the_chart_scripts_are_only_asked_for_when_the_library_is_there(
     (tmp_path / "vendor" / "echarts.min.js").write_text("// library")
     assert "echarts.min.js" in client.get("/requests").text
     assert client.get("/vendor/echarts.min.js").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("method", "said"), [("runs", "Jobs unavailable"), ("requests", "Requests unavailable")]
+)
+def test_the_overview_never_totals_only_the_apps_it_could_read(
+    client: TestClient, source: FakeSource, method: str, said: str
+) -> None:
+    read = getattr(source, method)
+
+    def refuse_health(app: App, *args: object) -> object:
+        if app.repo == "health":
+            raise Refused("403")
+        return read(app, *args)
+
+    setattr(source, method, refuse_health)
+    assert said in client.get("/").text
+
+
+def test_a_noisy_project_cannot_hide_another_apps_errors(
+    client: TestClient, source: FakeSource
+) -> None:
+    read = source.errors
+
+    def capped(since: datetime, project: str | None) -> ErrorLog:
+        # The estate-wide read is full of someone else's lines.
+        return ErrorLog([], truncated=True) if project is None else read(since, project)
+
+    source.errors = capped  # type: ignore[method-assign]
+    assert "1 error line" in client.get("/").text

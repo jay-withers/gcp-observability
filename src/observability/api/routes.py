@@ -194,26 +194,27 @@ def overview(request: Request) -> Any:
     tiles: list[dict[str, Any]] = []
     for app in apps():
         runs = page.runs(app)
+        # Per project: the estate-wide read is capped, and another's flood would fill it.
+        own = page.errors(app)
         tiles.append(
             {
                 "app": app,
                 "latest": next((d for d in rows or [] if d.repo == app.repo), None),
                 "failing": None if runs is None else _failing(runs),
-                "errors": None
-                if log is None
-                else sum(line.project == app.project for line in log["lines"]),
+                "errors": own,
                 "figures": page.figures(app),
             }
         )
-    readable = [t for t in tiles if t["failing"] is not None]
-    measured = [t["figures"] for t in tiles if t["figures"] is not None]
+    failing = [t["failing"] for t in tiles]
+    figures = [t["figures"] for t in tiles]
     return page.render(
         "home.html",
         tiles=tiles,
         deploys=rows,
         log=log,
-        failing=sum(len(t["failing"]) for t in readable) if readable else None,
-        requests=sum(f.total for f in measured) if measured else None,
+        # A total over only the apps that could be read would pass for the whole.
+        failing=None if None in failing else sum(map(len, failing)),
+        requests=None if None in figures else sum(f.total for f in figures),
     )
 
 
