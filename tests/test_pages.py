@@ -138,11 +138,9 @@ def test_the_chart_scripts_are_only_asked_for_when_the_library_is_there(
     assert client.get("/vendor/echarts.min.js").status_code == 200
 
 
-@pytest.mark.parametrize(
-    ("method", "said"), [("runs", "Jobs unavailable"), ("requests", "Requests unavailable")]
-)
+@pytest.mark.parametrize(("method", "total"), [("runs", "failing now"), ("requests", "in 28 days")])
 def test_the_overview_never_totals_only_the_apps_it_could_read(
-    client: TestClient, source: FakeSource, method: str, said: str
+    client: TestClient, source: FakeSource, method: str, total: str
 ) -> None:
     read = getattr(source, method)
 
@@ -152,7 +150,7 @@ def test_the_overview_never_totals_only_the_apps_it_could_read(
         return read(app, *args)
 
     setattr(source, method, refuse_health)
-    assert said in client.get("/").text
+    assert total not in client.get("/").text
 
 
 def test_a_noisy_project_cannot_hide_another_apps_errors(
