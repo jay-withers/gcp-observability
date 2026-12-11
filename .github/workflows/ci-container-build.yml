@@ -1,0 +1,78 @@
+name: ci-container-build
+
+on:
+  pull_request:
+    branches: [main]
+  # Daily too, so an upstream fix the Trivy gate needs is reported the day it lands.
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Filtered here, not on the trigger, so the required check always reports.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: filter
+        with:
+          filters: |
+            image:
+              - 'src/**'
+              - 'Dockerfile'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'mise.toml'
+              - '.github/workflows/ci-container-build.yml'
+
+  build:
+    needs: changes
+    # Outside a pull request `changes` is skipped, and a skipped need would
+    # skip this too without !cancelled().
+    if: >-
+      !cancelled()
+      && (github.event_name != 'pull_request' || needs.changes.outputs.image == 'true')
+    permissions:
+      contents: read
+      security-events: write # Trivy findings to code scanning
+      issues: write # build-failed issue, outside pull requests
+    uses: jay-withers/workflows/.github/workflows/docker.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      images: |
+        [{"name": "observability", "context": ".", "python": "python"}]
+      failure-issue: ${{ github.event_name != 'pull_request' }}
+
+  # The required check. Skipped counts as success.
+  container-build:
+    needs: [changes, build]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the build job
+        env:
+          EVENT: ${{ github.event_name }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          echo "changes=$CHANGES_RESULT build=$BUILD_RESULT"
+          # A failed path filter skips the build, which must not read as a pass.
+          # Only a pull request runs the filter; elsewhere it is skipped.
+          if [ "$EVENT" = "pull_request" ] && [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::The path filter did not run, so the build was never decided."
+            exit 1
+          fi
+          if [ "$BUILD_RESULT" = "failure" ] || [ "$BUILD_RESULT" = "cancelled" ]; then
+            echo "::error::The container build failed."
+            exit 1
+          fi

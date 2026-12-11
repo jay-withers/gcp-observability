@@ -1,0 +1,119 @@
+{# Each takes None for a read that failed, which is said rather than shown as empty. #}
+
+{% macro unread(what) -%}
+<p class="empty">Couldn't read the {{ what }} just now.</p>
+{%- endmacro %}
+
+{% macro badge(status, label=none) -%}
+<span class="badge st-{{ status | replace(' ', '-') | replace('_', '-') }}">{{ label or status | replace('_', ' ') }}</span>
+{%- endmacro %}
+
+{% macro deploy_list(deploys, now) %}
+<div class="card">
+  {% if deploys is none %}{{ unread("deploy events") }}
+  {% elif not deploys %}<p class="empty">No deploys recorded in the last {{ HISTORY_DAYS }} days.</p>
+  {% else %}
+  <ol class="recent">
+    {% for d in deploys %}
+    <li>
+      <a href="{{ d.run_url }}" rel="noopener" target="_blank"><div class="what">{{ d.app }} <small>{{ d.version }}{% if d.previous %} ← {{ d.previous }}{% endif %}</small></div></a>
+      <div class="when">{{ ago(d.when, now) }}</div>
+      <div class="how">{{ d.trigger }}{% if d.lead_seconds is not none %} · lead {{ duration(d.lead_seconds) }}{% endif %}{% if d.commit %} · {{ d.commit }}{% endif %}</div>
+      <div>{{ badge(d.outcome) }}</div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro revision_list(revisions, now) %}
+<div class="card">
+  <h2>Cloud Run revisions</h2>
+  {% if revisions is none %}{{ unread("Cloud Run revisions") }}
+  {% elif not revisions %}<p class="empty">No revisions.</p>
+  {% else %}
+  <ol class="recent">
+    {% for r in revisions[:5] %}
+    <li>
+      <div class="what">{{ r.version or "untagged" }} <small>{{ r.name }}</small></div>
+      <div class="when">{{ ago(r.created, now) }}</div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro run_list(runs, now) %}
+<div class="card">
+  {% if runs is none %}{{ unread("job runs") }}
+  {% elif not runs %}<p class="empty">No job runs in the last {{ HISTORY_DAYS }} days.</p>
+  {% else %}
+  <ol class="recent">
+    {% for r in runs[:20] %}
+    <li>
+      <div class="what wraps">{{ r.job }} <small>{{ r.execution }}</small></div>
+      <div class="when">{{ ago(r.created, now) }}</div>
+      <div class="how">{% if r.seconds is not none %}took {{ duration(r.seconds) }}{% else %}still going{% endif %}</div>
+      <div>{{ badge(r.status) }}</div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro error_list(log, now) %}
+<div class="card">
+  {% if log is none %}{{ unread("error logs") }}
+  {% elif not log.groups %}<p class="empty">No errors logged in the last {{ ERROR_DAYS }} days.</p>
+  {% else %}
+  <ol class="recent">
+    {% for g in log.groups[:30] %}
+    <li>
+      <div class="what wraps">{{ g.signature }} <small>{{ g.workload }}</small></div>
+      <div class="when">{{ ago(g.last, now) }}</div>
+      <div class="how">{{ g.count }} time{{ "s" if g.count != 1 }} · <code class="sample">{{ g.sample }}</code></div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if log.groups | length > 30 %}<p class="sub">And {{ log.groups | length - 30 }} more kinds of error.</p>{% endif %}
+  {% if log.truncated %}<p class="sub">Only the newest {{ log.lines | length }} error lines are grouped here.</p>{% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro percent(ratio, digits=2) -%}
+{{ "–" if ratio is none else ("%.*f%%" | format(digits, 100 * ratio)) }}
+{%- endmacro %}
+
+{% macro figures_card(figures, chart) %}
+<div class="card">
+  {% if figures is none %}{{ unread("request metrics") }}
+  {% elif not figures.total %}<p class="empty">No requests in the last {{ WINDOW_DAYS }} days.</p>
+  {% else %}
+  <div class="tiles four">
+    <div class="tile"><div class="label">Requests</div><div class="value">{{ "{:,}".format(figures.total) }}</div></div>
+    <div class="tile"><div class="label">Error rate (5xx)</div><div class="value">{{ percent(figures.error_rate) }}</div></div>
+    <div class="tile">
+      <div class="label">Availability, target {{ percent(figures.availability.target, 1) }}</div>
+      <div class="value">{{ percent(figures.availability.ratio) }}</div>
+      {{ budget(figures.availability) }}
+    </div>
+    <div class="tile">
+      <div class="label">Within {{ LATENCY_MS }} ms, target {{ percent(figures.latency.target, 0) }}</div>
+      <div class="value">{{ percent(figures.latency.ratio) }}</div>
+      {{ budget(figures.latency) }}
+      {% if figures.p95_ms is not none %}<div class="delta">p95 about {{ "{:,.0f}".format(figures.p95_ms) }} ms</div>{% endif %}
+    </div>
+  </div>
+  {% if chart_library %}<div class="chart" data-chart="{{ chart }}" role="img" aria-label="Requests per day by response class"></div>{% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro budget(sli) -%}
+{{ badge(sli.status) }}
+{%- if sli.budget_left is not none %}<div class="delta">{{ "%.0f%%" | format(100 * (sli.budget_left if sli.budget_left > 0 else 0)) }} of the error budget left</div>{% endif %}
+{%- endmacro %}

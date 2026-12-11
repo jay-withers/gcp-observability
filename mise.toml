@@ -1,6 +1,12 @@
 [tools]
 python = "3.15.2"
+uv = "0.13.13"
 pre-commit = "4.7.0"
-# actionlint silently skips run: blocks without it.
+# actionlint lints workflow run: blocks with it, and silently skips them without it.
 shellcheck = "0.12.0"
 hadolint = "2.15.1"
+terraform = "1.17.2"
+gcloud = "594.0.1"
+tflint = "0.66.0"
+terraform-docs = "0.25.1"
+checkov = "3.4.5"

@@ -1,0 +1,58 @@
+name: cd-publish
+run-name: ${{ inputs.version }}
+
+# Publishes the image for a tag and deploys it to dev; run by hand to re-publish
+# an existing tag. Neither tag is ever moved: a rollback names the one that was live.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Git tag to publish (e.g. v1.2.3)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing git tag to publish (e.g. v1.2.3)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # Check out the tag: on workflow_call github.sha is the caller's head, not
+  # the tag, so the short SHA would name a commit that was never built.
+  publish:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # provenance and SBOM attestations
+      attestations: write
+      security-events: write # Trivy findings to code scanning
+    uses: jay-withers/workflows/.github/workflows/docker.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      images: |
+        [{"name": "observability", "context": "."}]
+      ref: ${{ inputs.version }}
+      push: true
+      tags: ${{ inputs.version }}
+      tag-with-sha: true
+      summary-note: The `deploy` job rolls this onto dev. To redeploy, re-run this workflow with the tag.
+
+  # id-token: write must also be granted by cd-tag's publish job: a called
+  # workflow never holds more than its caller.
+  deploy:
+    needs: publish
+    permissions:
+      id-token: write
+      contents: read
+      issues: write # the deploy-failed issue
+    uses: jay-withers/workflows/.github/workflows/container-apps-deploy.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      version: ${{ inputs.version }}
+      cloud: gcp
+      # Load the home page (the login page) in Chromium during the smoke
+      # test: a broken template or a CSP block rolls the release back.
+      browser-check: true
+      verify-images: ghcr.io/${{ github.repository }}/observability

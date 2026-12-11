@@ -1,0 +1,267 @@
+"""Reads from Cloud Logging, Cloud Run and Cloud Monitoring, as the runtime account."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
+from functools import cache
+from typing import Any
+
+from . import times
+from .model import ErrorLine, ErrorLog, Revision, Run, Traffic
+from .settings import App
+from .sources import Refused
+
+LOGGING = "https://logging.googleapis.com/v2/entries:list"
+RUN = "https://run.googleapis.com/v2"
+MONITORING = "https://monitoring.googleapis.com/v3"
+
+TIMEOUT_SECONDS = 20
+MAX_ENTRIES = 1000
+MAX_PAGES = 20
+
+
+@cache
+def authorised_session() -> Any:
+    """A session carrying Application Default Credentials."""
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+
+    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    return AuthorizedSession(credentials)
+
+
+def _tag(image: str) -> str:
+    name = image.partition("@")[0].rsplit("/", 1)[-1]
+    return name.partition(":")[2]
+
+
+def _message(entry: dict[str, Any]) -> str:
+    if text := entry.get("textPayload"):
+        return str(text)
+    payload = entry.get("jsonPayload") or {}
+    if message := payload.get("message"):
+        return str(message)
+    if status := entry.get("protoPayload", {}).get("status", {}).get("message"):
+        return str(status)
+    if request := entry.get("httpRequest"):
+        return (
+            f"{request.get('requestMethod', '')} {request.get('requestUrl', '')}"
+            f" → {request.get('status', '')}"
+        )
+    return json.dumps(payload or entry.get("protoPayload", {}))
+
+
+def _buckets(distribution: dict[str, Any]) -> Iterator[tuple[float, float, int]]:
+    """The non-empty buckets: the first is below the first bound, the last has no upper one."""
+    options = distribution.get("bucketOptions", {})
+    if exponential := options.get("exponentialBuckets"):
+        bounds = [
+            float(exponential["scale"]) * float(exponential["growthFactor"]) ** i
+            for i in range(int(exponential["numFiniteBuckets"]) + 1)
+        ]
+    elif linear := options.get("linearBuckets"):
+        bounds = [
+            float(linear.get("offset", 0)) + float(linear["width"]) * i
+            for i in range(int(linear["numFiniteBuckets"]) + 1)
+        ]
+    else:
+        bounds = [float(b) for b in options.get("explicitBuckets", {}).get("bounds", [])]
+    for index, count in enumerate(distribution.get("bucketCounts", [])):
+        if int(count):
+            lower = bounds[index - 1] if index else 0.0
+            upper = bounds[index] if index < len(bounds) else float("inf")
+            yield lower, upper, int(count)
+
+
+class GoogleSource:
+    def __init__(
+        self,
+        session: Callable[[], Any] = authorised_session,
+        *,
+        project: str,
+        region: str,
+        environment: str,
+    ) -> None:
+        # Called per read, so missing credentials fail a section, not the start-up.
+        self._session = session
+        self._project = project
+        self._region = region
+        self._environment = environment
+        self._view = f"projects/{project}/locations/{region}/buckets/estate/views/_AllLogs"
+
+    def _call(self, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
+        response = self._session().request(method, url, timeout=TIMEOUT_SECONDS, **kwargs)
+        if response.status_code != 200:
+            raise Refused(f"{response.status_code} from {url}")
+        body: dict[str, Any] = response.json()
+        return body
+
+    def _entries(self, filter_: str, limit: int) -> tuple[list[dict[str, Any]], bool]:
+        """Newest first. A page can be empty and still have a successor."""
+        body = {
+            "resourceNames": [self._view],
+            "filter": filter_,
+            "orderBy": "timestamp desc",
+            "pageSize": limit,
+        }
+        entries: list[dict[str, Any]] = []
+        for _ in range(MAX_PAGES):
+            page = self._call("POST", LOGGING, json=dict(body))
+            entries += page.get("entries", [])
+            token = page.get("nextPageToken")
+            if not token or len(entries) >= limit:
+                break
+            body["pageToken"] = token
+        return entries[:limit], bool(token)
+
+    def deploys(self, since: datetime) -> list[dict[str, Any]]:
+        # Only this project's log: another app's identity can't write to it by accident.
+        entries, _ = self._entries(
+            f'logName="projects/{self._project}/logs/deployments"'
+            f' AND jsonPayload.Environment="{self._environment}"'
+            f' AND timestamp>="{times.stamp(since)}"',
+            MAX_ENTRIES,
+        )
+        return [{"TimeGenerated": e.get("timestamp"), **e.get("jsonPayload", {})} for e in entries]
+
+    def errors(self, since: datetime, project: str | None) -> ErrorLog:
+        filter_ = f'severity>=ERROR AND timestamp>="{times.stamp(since)}"'
+        if project:
+            filter_ += f' AND resource.labels.project_id="{project}"'
+        entries, truncated = self._entries(filter_, MAX_ENTRIES)
+        lines = []
+        for entry in entries:
+            resource = entry.get("resource", {})
+            labels = resource.get("labels", {})
+            if when := times.parse(entry.get("timestamp")):
+                lines.append(
+                    ErrorLine(
+                        when=when,
+                        project=labels.get("project_id", ""),
+                        workload=labels.get("service_name")
+                        or labels.get("job_name")
+                        or resource.get("type", ""),
+                        message=_message(entry),
+                    )
+                )
+        return ErrorLog(lines, truncated)
+
+    def ping(self) -> None:
+        since = datetime.now(UTC) - timedelta(hours=1)
+        self._call(
+            "POST",
+            LOGGING,
+            json={
+                "resourceNames": [self._view],
+                "filter": f'timestamp>="{times.stamp(since)}"',
+                "pageSize": 1,
+            },
+        )
+
+    def _list(self, url: str, field: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        params: dict[str, Any] = {"pageSize": 100}
+        for _ in range(MAX_PAGES):
+            page = self._call("GET", url, params=dict(params))
+            items += page.get(field, [])
+            if not (token := page.get("nextPageToken")):
+                break
+            params["pageToken"] = token
+        return items
+
+    def _app_path(self, app: App) -> str:
+        return f"{RUN}/projects/{app.project}/locations/{self._region}"
+
+    def runs(self, app: App) -> list[Run]:
+        runs = []
+        # `-` is every job in the project.
+        for item in self._list(f"{self._app_path(app)}/jobs/-/executions", "executions"):
+            parts = item.get("name", "").split("/")
+            created = times.parse(item.get("createTime"))
+            if created is None or len(parts) < 4:
+                continue
+            finished = times.parse(item.get("completionTime"))
+            if finished is None:
+                status = "running"
+            elif item.get("failedCount"):
+                status = "failed"
+            elif item.get("cancelledCount"):
+                status = "cancelled"
+            else:
+                status = "succeeded"
+            started = times.parse(item.get("startTime")) or created
+            seconds = (finished - started).total_seconds() if finished else None
+            runs.append(Run(parts[-3], parts[-1], status, created, seconds))
+        return sorted(runs, key=lambda r: r.created, reverse=True)
+
+    def revisions(self, app: App) -> list[Revision]:
+        url = f"{self._app_path(app)}/services/{app.service}/revisions"
+        revisions = []
+        for item in self._list(url, "revisions"):
+            if created := times.parse(item.get("createTime")):
+                containers = item.get("containers") or [{}]
+                revisions.append(
+                    Revision(
+                        item.get("name", "").rsplit("/", 1)[-1],
+                        _tag(containers[0].get("image", "")),
+                        created,
+                    )
+                )
+        return sorted(revisions, key=lambda r: r.created, reverse=True)
+
+    def _series(
+        self, app: App, metric: str, since: datetime, end: datetime, **aggregation: Any
+    ) -> list[dict[str, Any]]:
+        # Through the observability project, which is every app project's metrics scope.
+        url = f"{MONITORING}/projects/{self._project}/timeSeries"
+        params: dict[str, Any] = {
+            "filter": f'metric.type="run.googleapis.com/{metric}"'
+            ' AND resource.type="cloud_run_revision"'
+            f' AND resource.labels.project_id="{app.project}"'
+            f' AND resource.labels.service_name="{app.service}"',
+            "interval.startTime": times.stamp(since),
+            "interval.endTime": times.stamp(end),
+            "aggregation.perSeriesAligner": "ALIGN_DELTA",
+            "aggregation.crossSeriesReducer": "REDUCE_SUM",
+            **{f"aggregation.{key}": value for key, value in aggregation.items()},
+        }
+        return self._list_series(url, params)
+
+    def _list_series(self, url: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        series: list[dict[str, Any]] = []
+        for _ in range(MAX_PAGES):
+            page = self._call("GET", url, params=dict(params))
+            series += page.get("timeSeries", [])
+            if not (token := page.get("nextPageToken")):
+                break
+            params["pageToken"] = token
+        return series
+
+    def requests(self, app: App, since: datetime) -> Traffic:
+        now = datetime.now(UTC)
+        # The next whole hour, so the hourly bins fall on the hour.
+        end = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        days: dict[Any, dict[str, int]] = {}
+        for series in self._series(
+            app,
+            "request_count",
+            since,
+            end,
+            alignmentPeriod="3600s",
+            groupByFields="metric.labels.response_code_class",
+        ):
+            code = series.get("metric", {}).get("labels", {}).get("response_code_class", "")
+            for point in series.get("points", []):
+                if finished := times.parse(point["interval"]["endTime"]):
+                    day = days.setdefault((finished - timedelta(seconds=1)).date(), {})
+                    day[code] = day.get(code, 0) + int(point["value"].get("int64Value", 0))
+        window = f"{int((end - since).total_seconds())}s"
+        latency = [
+            bucket
+            for series in self._series(app, "request_latencies", since, end, alignmentPeriod=window)
+            for point in series.get("points", [])
+            for bucket in _buckets(point["value"].get("distributionValue", {}))
+        ]
+        return Traffic(days, latency)

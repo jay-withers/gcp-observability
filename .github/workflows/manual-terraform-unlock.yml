@@ -1,0 +1,26 @@
+name: manual-terraform-unlock
+
+# Releases a stuck state lock: run by hand with the lock ID from "Error
+# acquiring the state lock", then re-run the plan or apply.
+on:
+  workflow_dispatch:
+    inputs:
+      lock-id:
+        description: Lock ID from the "Error acquiring the state lock" message
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  unlock:
+    permissions:
+      id-token: write
+      contents: read
+      actions: read # the in-progress check
+    uses: jay-withers/workflows/.github/workflows/terraform-unlock.yml@4053d7b7397cb1cd938f29525aec92b5001dc9ab # v1.45.0
+    with:
+      lock-id: ${{ inputs.lock-id }}
+      environment: dev
+      cloud: gcp

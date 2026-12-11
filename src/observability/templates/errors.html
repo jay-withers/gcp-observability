@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Errors · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Errors</p>
+<h1>Errors</h1>
+<p class="lede">Every project's log lines at ERROR or worse, over the last {{ ERROR_DAYS }} days.</p>
+{{ parts.error_list(log, now) }}
+{% endblock %}

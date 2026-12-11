@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}{{ app.title }} · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › {{ app.title }}</p>
+<h1>{{ app.title }}</h1>
+<p class="lede">{{ app.project }}</p>
+
+<h2 class="section-title">Latest deploys</h2>
+{{ parts.deploy_list(deploys, now) }}
+<div class="grid">{{ parts.revision_list(revisions, now) }}</div>
+
+<h2 class="section-title">Job runs</h2>
+{{ parts.run_list(runs, now) }}
+
+<h2 class="section-title">Requests and error rate</h2>
+{{ parts.figures_card(figures, "requests") }}
+
+<h2 class="section-title">Errors</h2>
+{{ parts.error_list(log, now) }}
+{% endblock %}
