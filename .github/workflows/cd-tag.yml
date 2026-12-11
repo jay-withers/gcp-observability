@@ -1,0 +1,14 @@
+name: cd-tag
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    permissions:
+      contents: write
+    uses: jay-withers/workflows/.github/workflows/release.yml@749fac843a799004310d73bd08b6d663046ad08e # v1.42.5

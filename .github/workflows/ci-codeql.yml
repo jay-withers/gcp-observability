@@ -1,0 +1,24 @@
+name: ci-codeql
+
+on:
+  pull_request:
+    branches: [main]
+  # main too: without a baseline every alert looks new and fixed ones never close.
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  # The shared workflow declares no permissions, so this grant is the whole token.
+  codeql:
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    uses: jay-withers/workflows/.github/workflows/codeql.yml@749fac843a799004310d73bd08b6d663046ad08e # v1.42.5
+    with:
+      languages: '["actions"]'
