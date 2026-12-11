@@ -1,5 +1,9 @@
 # terraform
 
+The Cloud Run service, the account it runs as (`observability-app`) and the
+passcode secret. The account's reads of the log view, metrics and Cloud Run are
+granted in gcp-landingzone: this pipeline has no project IAM.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
