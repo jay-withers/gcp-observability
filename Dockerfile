@@ -2,7 +2,7 @@
 
 # Keep both stages at the same version: the runtime copies the builder's venv,
 # and a venv is bound to the exact Python minor version that created it.
-FROM ghcr.io/jay-withers/dev-containers/python-app-builder:v0.25.63@sha256:1ccf424a390a03d764dc99e8b517574972cdae8adfe9ce223a3aa643ecbaf651 AS builder
+FROM ghcr.io/jay-withers/dev-containers/python-app-builder:v0.25.69@sha256:3f8cf7937e5cb504e388f7d80d210a5a65752b9e1fcc03e01e79f034902c97ce AS builder
 
 # Restated: hadolint can't see a WORKDIR set by the parent image.
 WORKDIR /app
@@ -24,7 +24,7 @@ ADD --checksum=sha256:bf4a223524e40b77c304bec67e1222cf551f14880cf42c69dc046558e1
 RUN chmod 0755 /vendor && chmod 0644 /vendor/echarts.min.js
 
 
-FROM ghcr.io/jay-withers/dev-containers/python-app:v0.25.63@sha256:7b0b556c61ee590c6a2d802519969dfd29671b6a05e0930f9660d441ace621da
+FROM ghcr.io/jay-withers/dev-containers/python-app:v0.25.69@sha256:778693a505f615a179a13358bc7e5838f5a13fa34f9bf71b867f9546f357c0aa
 
 # Links the package to this repo, which is what lets GITHUB_TOKEN push to it.
 LABEL org.opencontainers.image.source="https://github.com/jay-withers/gcp-observability"
