@@ -9,11 +9,6 @@ from typing import Any
 
 from . import feed, times
 
-KINDS = (
-    ("cost-feed", "Cost feed"),
-    ("vuln-feed", "Security feed"),
-    ("delivery-feed", "Delivery feed"),
-)
 # A daily run, so this long without one means one was missed.
 OVERDUE = timedelta(hours=36)
 
@@ -42,7 +37,7 @@ def current(rows: Iterable[Mapping[str, Any]], now: datetime) -> list[Check]:
         if kind not in latest or when > latest[kind][0]:
             latest[kind] = (when, row)
     checks = []
-    for kind, title in KINDS:
+    for kind, (_, title) in feed.CHECKS.items():
         if kind not in latest:
             checks.append(Check(title, "not reporting"))
             continue

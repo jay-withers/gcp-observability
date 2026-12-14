@@ -18,8 +18,6 @@ from .github import GitHub
 from .http import FeedError, Fetch, fetch
 from .logs import Writer
 
-FEEDS = {"cost-feed": feed.COSTS, "vuln-feed": feed.VULNERABILITIES, "delivery-feed": feed.DELIVERY}
-
 
 def _append(env: Mapping[str, str], name: str, line: str) -> None:
     if path := env.get(name):
@@ -66,7 +64,8 @@ def _outcome(check: str, env: Mapping[str, str], writer: Writer) -> None:
     else:
         status, detail = "ok", "Read and recorded."
     writer.write(
-        feed.OPS, [{"Kind": check, "Name": FEEDS[check], "Status": status, "Detail": detail}]
+        feed.OPS,
+        [{"Kind": check, "Name": feed.CHECKS[check][0], "Status": status, "Detail": detail}],
     )
 
 

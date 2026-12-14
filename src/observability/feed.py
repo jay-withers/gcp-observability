@@ -15,6 +15,13 @@ VULNERABILITIES = "vulnerabilities"
 DELIVERY = "delivery"
 OPS = "ops-events"
 
+# Each feed's check, as its workflow names it: the log it writes and its title.
+CHECKS = {
+    "cost-feed": (COSTS, "Cost feed"),
+    "vuln-feed": (VULNERABILITIES, "Security feed"),
+    "delivery-feed": (DELIVERY, "Delivery feed"),
+}
+
 # A run's closing entry carries how many rows went before it, under this key.
 COMPLETE = "Complete"
 

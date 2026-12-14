@@ -222,8 +222,8 @@ def app_page(request: Request, repo: str) -> Any:
         return _not_found(request)
     page = Page(request)
     rows, cut = page.deploys()
-    spend = page.spend(page.feed(feed.COSTS), lambda p: p == app.project, "Service")
-    return page.render("app.html", app=app, t=_summary(page, app, rows), cut=cut, spend=spend)
+    summary = _summary(page, app, rows)
+    return page.render("app.html", app=app, t=summary, cut=cut, spend=_app_spend(page, app))
 
 
 def _app_deploys(page: Page, app: App) -> dict[str, Any]:
@@ -235,8 +235,12 @@ def _app_deploys(page: Page, app: App) -> dict[str, Any]:
     }
 
 
+def _app_spend(page: Page, app: App) -> dict[str, Any]:
+    return page.spend(page.feed(feed.COSTS), lambda p: p == app.project, "Service")
+
+
 def _app_costs(page: Page, app: App) -> dict[str, Any]:
-    spend = page.spend(page.feed(feed.COSTS), lambda p: p == app.project, "Service")
+    spend = _app_spend(page, app)
     return {"spend": spend, "charts": feed_pages.spend_chart(spend)}
 
 

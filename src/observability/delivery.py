@@ -192,18 +192,18 @@ def shipped(
 
 
 def _repairs(repairs: list[Repair], buckets: Sequence[tuple[str, timedelta]]) -> Repairs:
-    done = sorted(
-        (r for r in repairs if r.end is not None),
-        key=lambda r: r.length(r.start),
+    timed = sorted(
+        ((r.end - r.start, r) for r in repairs if r.end is not None),
+        key=lambda pair: pair[0],
         reverse=True,
     )
-    lengths = [r.end - r.start for r in done if r.end is not None]
+    lengths = [length for length, _ in timed]
     labels = [label for label, _ in buckets] + [f"{buckets[-1][0].split('-')[-1]}+"]
     counts = [0] * len(labels)
     for length in lengths:
         counts[sum(length >= under for _, under in buckets)] += 1
     return Repairs(
-        done,
+        [r for _, r in timed],
         sorted((r for r in repairs if r.end is None), key=lambda r: r.start),
         timedelta(seconds=statistics.median(x.total_seconds() for x in lengths))
         if lengths

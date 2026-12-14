@@ -70,6 +70,12 @@
 {% endif %}
 {% endmacro %}
 
+{# The body of a tile that opens the checks. #}
+{% macro check_tile(checks) %}
+    {% if checks is none %}<div class="value small">Checks unavailable</div>
+    {% else %}<div class="value">{{ checks | selectattr("problem") | list | length }}</div><div class="label">feeds need a look</div>{% endif %}
+{% endmacro %}
+
 {% macro check_list(checks, now) %}
 <div class="card">
   {% if checks is none %}{{ parts.unread("checks") }}

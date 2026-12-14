@@ -8,8 +8,7 @@
 <div class="nav-tiles pair">
   <a class="card nav-tile" href="/platform/checks">
     <div class="head"><span class="title">Checks</span><span class="go" aria-hidden="true">›</span></div>
-    {% if checks is none %}<div class="value small">Checks unavailable</div>
-    {% else %}<div class="value">{{ checks | selectattr("problem") | list | length }}</div><div class="label">feeds need a look</div>{% endif %}
+    {{ feeds.check_tile(checks) }}
   </a>
   <a class="card nav-tile" href="/platform/costs">
     <div class="head"><span class="title">Costs</span><span class="go" aria-hidden="true">›</span></div>
