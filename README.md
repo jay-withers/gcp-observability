@@ -1,7 +1,7 @@
 # gcp-observability
 
-Dashboards for the apps on Google Cloud: deploys, job runs, errors, requests
-and error budgets. It is the counterpart of
+Dashboards for the apps on Google Cloud: deploys, job runs, errors, requests,
+error budgets, costs, security findings and delivery. It is the counterpart of
 [observability](https://github.com/jay-withers/observability), and uses nothing
 from Azure, so it keeps working in an Azure outage.
 
@@ -18,6 +18,10 @@ one shared passcode.
 | Jobs | Job runs over 30 days | Cloud Run job executions |
 | Errors | Lines at ERROR or worse over 7 days, grouped by kind | the `estate` log view |
 | Requests and SLOs | Requests, error rate, availability and latency over 28 days | Cloud Monitoring |
+| Costs | Month to date, forecast and the last 30 days, after credits | the `costs` log |
+| Platform | Tiles for the feeds' checks, and the platform project's costs and errors | the `ops-events` log and the above |
+| Security | Open code scanning and Dependabot alerts per repo | the `vulnerabilities` log |
+| Delivery | What has shipped, what is still to go out, and time to fix | the `delivery` and `vulnerabilities` logs, deploys |
 
 A page that can't read something says so in that section and shows the rest.
 
@@ -28,6 +32,21 @@ entry: `repo` (the name its deploys record), `title`, `project` and `service`.
 GitHub Actions run of the `jay-withers` repo it names. The run isn't looked up,
 so this drops malformed rows but is no proof against a forged one: anyone who
 can write log entries can write one.
+
+## Feeds
+
+Three scheduled workflows write what the app can't read for itself, so it never
+holds a GitHub token:
+
+| Workflow | Daily (UTC) | Reads |
+| --- | --- | --- |
+| `schedule-costs` | 05:23 | the billing export in BigQuery |
+| `schedule-vulnerabilities` | 05:47 | GitHub security alerts |
+| `schedule-delivery` | 06:11 | GitHub releases and changes |
+
+The security and delivery feeds cover `feed_repos` in
+`src/observability/apps.toml`. A page shows only rows from this repo's own
+workflow runs. The budget shown on Costs is the `monthly_budget` setting.
 
 **Targets:** availability 99.5% (requests answered without a 5xx) and latency
 95% within 1,000 ms. The latency figures are read from Cloud Monitoring's
@@ -65,6 +84,15 @@ repo's `dev` environment variables are
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.
 5. Run `cd-publish` with the release's tag.
+6. For costs, switch on the Cloud Billing **standard usage cost** export into
+   the `billing_export` dataset.
+7. For security and delivery, install a GitHub App on the `feed_repos` with
+   only these permissions, all read-only: metadata, contents, code scanning
+   alerts and Dependabot alerts. Set the variable `SECURITY_FEED_APP_ID` and
+   the secret `SECURITY_FEED_APP_KEY` on the `dev` environment. Until then both
+   workflows skip. Keep the App read-only: its key isn't limited to those repos
+   the way the token each run makes is.
+8. Run the three `schedule-` workflows by hand, or wait for the morning.
 
 ## Deploys
 

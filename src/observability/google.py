@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Any
 
-from . import times
-from .model import DeployLog, ErrorLine, ErrorLog, Revision, Run, Traffic
+from . import feed, times
+from .model import DeployLog, ErrorLine, ErrorLog, FeedRun, OpsLog, Revision, Run, Traffic
 from .settings import App
 from .sources import Refused
 
@@ -20,6 +20,8 @@ MONITORING = "https://monitoring.googleapis.com/v3"
 TIMEOUT_SECONDS = 20
 MAX_ENTRIES = 1000
 MAX_PAGES = 20
+# A feed's run is read whole, so more than any run should hold.
+MAX_FEED_ENTRIES = MAX_ENTRIES * MAX_PAGES
 # Cloud Run keeps up to 1000 executions a job.
 MAX_LIST_PAGES = 60
 
@@ -110,7 +112,7 @@ class GoogleSource:
             "resourceNames": [self._view],
             "filter": filter_,
             "orderBy": "timestamp desc",
-            "pageSize": limit,
+            "pageSize": min(limit, MAX_ENTRIES),
         }
         entries: list[dict[str, Any]] = []
         for _ in range(MAX_PAGES):
@@ -134,10 +136,50 @@ class GoogleSource:
         rows = [{**e.get("jsonPayload", {}), "TimeGenerated": e.get("timestamp")} for e in entries]
         return DeployLog(rows, truncated)
 
+    def _log(self, name: str, since: datetime) -> str:
+        return (
+            f'logName="projects/{self._project}/logs/{name}" AND timestamp>="{times.stamp(since)}"'
+        )
+
+    def feed(self, name: str, since: datetime) -> FeedRun:
+        base = self._log(name, since)
+        closing, _ = self._entries(f"{base} AND jsonPayload.{feed.COMPLETE}>=0", 50)
+        for entry in closing:
+            payload = entry.get("jsonPayload", {})
+            url, count = str(payload.get("RunUrl", "")), payload.get(feed.COMPLETE)
+            when = times.parse(entry.get("timestamp"))
+            # Checked before it goes into the next filter: the URL's shape allows no quote.
+            if when and isinstance(count, int | float) and feed.from_this_repo(url):
+                break
+        else:
+            return FeedRun([], None, "")
+        entries, truncated = self._entries(
+            f'{base} AND jsonPayload.RunUrl="{url}"', MAX_FEED_ENTRIES
+        )
+        rows = [
+            payload for e in entries if feed.COMPLETE not in (payload := e.get("jsonPayload", {}))
+        ]
+        # Entries can arrive late, and part of a run would pass for all of it.
+        if truncated or len(rows) != count:
+            raise Refused(f"{len(rows)} of the {name} run's {int(count)} rows were read")
+        return FeedRun(rows, when, url)
+
+    def ops(self, since: datetime) -> OpsLog:
+        entries, truncated = self._entries(self._log(feed.OPS, since), MAX_ENTRIES)
+        rows = [{**e.get("jsonPayload", {}), "TimeGenerated": e.get("timestamp")} for e in entries]
+        return OpsLog(rows, truncated)
+
     def errors(self, since: datetime, project: str | None) -> ErrorLog:
-        filter_ = f'severity>=ERROR AND timestamp>="{times.stamp(since)}"'
-        if project:
-            filter_ += f' AND resource.labels.project_id="{project}"'
+        return self._errors(
+            since, f' AND resource.labels.project_id="{project}"' if project else ""
+        )
+
+    def errors_outside(self, since: datetime, projects: tuple[str, ...]) -> ErrorLog:
+        names = " OR ".join(f'"{p}"' for p in projects)
+        return self._errors(since, f" AND NOT resource.labels.project_id=({names})")
+
+    def _errors(self, since: datetime, scope: str) -> ErrorLog:
+        filter_ = f'severity>=ERROR AND timestamp>="{times.stamp(since)}"{scope}'
         entries, truncated = self._entries(filter_, MAX_ENTRIES)
         lines = []
         for entry in entries:

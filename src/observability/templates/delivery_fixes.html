@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}Time to fix · Delivery · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › <a href="/delivery">Delivery</a> › Time to fix</p>
+<h1>Time to fix</h1>
+<p class="lede">How long problems lasted, and what is still open.</p>
+
+<h2 class="section-title">Deploys</h2>
+<p class="lede">From an app's failed or rolled-back deploy to its next good one, over {{ HISTORY_DAYS }} days.</p>
+{% if broken is none %}
+<div class="card">{% if deploys_read %}<p class="empty">No data: no deploys recorded.</p>{% else %}{{ parts.unread("deploy events") }}{% endif %}</div>
+{% else %}
+{% if cut %}<p class="sub">Not every deploy could be read, so older failures are missing.</p>{% endif %}
+{{ feeds.repairs(broken, "deploy_fixes", broken.open, "awaiting a good deploy") }}
+{% endif %}
+
+<h2 class="section-title">Vulnerabilities</h2>
+<p class="lede">How long critical and high alerts stayed open, over {{ FIX_DAYS }} days.</p>
+{{ feeds.delivery_unread(shipped) }}
+{{ feeds.security_unread(security) }}
+{{ feeds.repairs(fixed, "vuln_fixes", still_open[0] if still_open else none,
+                 "to act on, not fully scanned" if unscanned else "to act on",
+                 "unavailable" if security.run is none else "no data") }}
+{% if still_open and still_open[1] %}<p class="lede">{{ still_open[1] }} more critical or high {{ "has" if still_open[1] == 1 else "have" }} no upstream fix yet: see <a href="/security">Security</a>.</p>{% endif %}
+{% endblock %}

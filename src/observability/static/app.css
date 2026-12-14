@@ -11,6 +11,11 @@
   --axis: #c3c2b7;
   --ring: rgba(11, 11, 11, 0.10);
   --bad-text: #b42828;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
   --status-good: #0ca30c;
   --status-warning: #fab219;
   --status-critical: #d03b3b;
@@ -72,14 +77,14 @@ header.top {
 .brand .env { font-weight: 500; font-size: 12px; color: var(--ink-2); border: 1px solid var(--ring); border-radius: 999px; padding: 1px 8px; }
 @media (min-width: 720px) { header.top { position: sticky; top: 0; } }
 
-.banner { margin: 16px 0 0; padding: 10px 14px; border-radius: var(--radius); background: color-mix(in srgb, var(--status-warning) 18%, var(--surface)); font-size: 14px; }
+.banner { margin: 16px 0; padding: 10px 14px; border-radius: var(--radius); background: color-mix(in srgb, var(--status-warning) 18%, var(--surface)); font-size: 14px; }
 h1 { font-size: 22px; letter-spacing: -0.02em; margin: 20px 0 2px; }
 .lede { color: var(--ink-2); margin: 0 0 16px; font-size: 14px; }
 
 /* --- cards and tiles ------------------------------------------------------ */
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--ring); padding: 14px 16px; min-width: 0; }
 .card h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
-.card .sub { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+.sub { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
 
 .tiles { display: grid; gap: 10px; margin-bottom: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 900px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -140,9 +145,22 @@ a.nav-tile:hover, a.nav-tile:focus-visible { box-shadow: 0 0 0 2px var(--ink-2);
 .nav-tile .foot { margin-top: auto; }
 
 /* --- statuses: the colour always comes with the word ------------------------ */
-.st-ok, .st-success, .st-succeeded { --dot: var(--status-good); }
-.st-untested, .st-cancelled, .st-unknown, .st-no-data { --dot: var(--status-neutral); }
-.st-rolled-back, .st-at-risk, .st-running { --dot: var(--status-warning); }
-.st-failed, .st-budget-spent { --dot: var(--status-critical); }
+.st-ok, .st-success, .st-succeeded, .st-clean { --dot: var(--status-good); }
+.st-untested, .st-cancelled, .st-unknown, .st-no-data, .st-skipped, .st-note, .st-low, .st-waiting-upstream, .st-not-scanned, .st-not-read { --dot: var(--status-neutral); }
+.st-rolled-back, .st-at-risk, .st-running, .st-pending, .st-overdue, .st-not-reporting, .st-medium, .st-high, .st-partly-scanned, .st-stale { --dot: var(--status-warning); }
+.st-failed, .st-budget-spent, .st-critical { --dot: var(--status-critical); }
 .nav-tile .value { overflow-wrap: anywhere; }
 ol.recent .how { grid-column: 1; overflow-wrap: anywhere; }
+
+/* --- ranked bars ------------------------------------------------------------ */
+.grid.halves { margin-bottom: 10px; }
+@media (min-width: 900px) { .grid.halves { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hbars { list-style: none; margin: 0; padding: 0; }
+.hbars li { padding: 6px 0; font-size: 13px; }
+.hbar-label { display: flex; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.hbar-label .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hbar-track { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 4px; }
+.hbar-track i { display: block; height: 100%; border-radius: 3px; background: var(--series-1); }
+.wrap > .card, .wrap > .tiles + .card { margin-bottom: 10px; }
+h1 + .card { margin-top: 16px; }
+details summary { cursor: pointer; font-size: 13px; color: var(--ink-2); padding: 8px 0; }

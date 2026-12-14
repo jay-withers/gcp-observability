@@ -7,6 +7,7 @@ from functools import partial
 
 from appkit import selfcheck as kit
 
+from . import feed
 from .settings import apps, secret, settings
 from .wiring import make_source
 
@@ -18,6 +19,11 @@ def checks() -> list[kit.Check]:
         ("settings", settings),
         *kit.secret_checks(["APP-PASSCODE"], secret),
         ("logs", source.ping),
+        ("checks", partial(source.ops, since)),
+        *(
+            (f"{name} feed", partial(source.feed, name, since))
+            for name in (feed.COSTS, feed.VULNERABILITIES, feed.DELIVERY)
+        ),
         *(
             (f"{app.repo} {name}", read)
             for app in apps()

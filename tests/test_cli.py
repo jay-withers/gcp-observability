@@ -27,7 +27,8 @@ def test_selfcheck_reads_every_source_and_fails_on_a_refusal(
     monkeypatch.setattr(selfcheck, "make_source", lambda _cfg: fake)
     with caplog.at_level(logging.INFO):
         assert selfcheck.run() == 0
-    assert {"ping", "runs", "revisions", "requests"} <= set(fake.calls)
+    feeds = {"feed:costs", "feed:vulnerabilities", "feed:delivery", "ops"}
+    assert {"ping", "runs", "revisions", "requests", *feeds} <= set(fake.calls)
     fake.refuse = {"runs"}
     assert cli.main(["selfcheck"]) == 1
 

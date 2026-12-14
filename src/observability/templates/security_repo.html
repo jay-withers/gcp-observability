@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}{{ name }} · Security · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › <a href="/security">Security</a> › {{ name }}</p>
+<h1>{{ name }}</h1>
+{{ feeds.security_unread(found) }}
+{% if repo %}
+<p class="lede">{{ parts.badge(repo.worst) }} · {{ repo.actionable | length }} to act on, {{ repo.waiting | length }} waiting upstream, read {{ ago(found.run.when, now) }}.</p>
+{% if repo.off %}<p class="banner"><strong>{{ "Not" if repo.unscanned else "Partly" }} scanned:</strong> {{ repo.gap }}, so no findings doesn't mean clean.</p>{% endif %}
+
+<h2 class="section-title">To act on</h2>
+<div class="card">
+  {% if repo.actionable %}{{ feeds.findings(repo.actionable) }}
+  {% elif repo.waiting %}<p class="empty">Every open finding is waiting on an upstream fix.</p>
+  {% elif repo.off %}<p class="empty">Nothing found by what was scanned.</p>
+  {% else %}<p class="empty">No open code scanning or Dependabot alerts.</p>{% endif %}
+</div>
+
+{% if repo.waiting %}
+<h2 class="section-title">Waiting upstream</h2>
+<div class="card">
+  <p class="sub">Trivy CVEs with no fixed version published yet.</p>
+  {{ feeds.findings(repo.waiting) }}
+</div>
+{% endif %}
+
+{% if repo.waivers %}
+<h2 class="section-title">Accepted waivers</h2>
+<div class="card">
+  <ol class="recent">
+    {% for w in repo.waivers %}
+    <li>
+      {% if w.link %}<a href="{{ w.link }}" rel="noopener" target="_blank"><div class="what wraps">{{ w.rule }} <small>{{ w.location }}</small></div></a>
+      {% else %}<div class="what wraps">{{ w.rule }} <small>{{ w.location }}</small></div>{% endif %}
+      <div class="when">checkov</div>
+      <div class="how">{{ w.summary }}</div>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

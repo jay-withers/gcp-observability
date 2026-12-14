@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_parts.html" as parts with context %}
+{% import "_feeds.html" as feeds with context %}
 {% block title %}{{ title }} · {{ app.title }} · Observability{% endblock %}
 {% block body %}
 <p class="crumb"><a href="/">Overview</a> › <a href="/apps/{{ app.repo }}">{{ app.title }}</a> › {{ title }}</p>
@@ -10,6 +11,7 @@
 <div class="grid">{{ parts.revision_list(revisions, now) }}</div>
 {% elif view == "jobs" %}{{ parts.run_list(runs, now) }}
 {% elif view == "errors" %}{{ parts.error_list(log, now) }}
+{% elif view == "costs" %}{{ feeds.cost_body(spend, by_project=false) }}
 {% else %}{{ parts.figures_card(figures, "requests") }}
 {% endif %}
 {% endblock %}

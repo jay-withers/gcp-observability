@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}Platform · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Platform</p>
+<h1>Platform</h1>
+<p class="lede">What no app owns.</p>
+<div class="nav-tiles pair">
+  <a class="card nav-tile" href="/platform/checks">
+    <div class="head"><span class="title">Checks</span><span class="go" aria-hidden="true">›</span></div>
+    {{ feeds.check_tile(checks) }}
+  </a>
+  <a class="card nav-tile" href="/platform/costs">
+    <div class="head"><span class="title">Costs</span><span class="go" aria-hidden="true">›</span></div>
+    {{ feeds.cost_tile(spend) }}
+  </a>
+  <a class="card nav-tile" href="/platform/errors">
+    <div class="head"><span class="title">Errors</span><span class="go" aria-hidden="true">›</span></div>
+    {% if log is none %}<div class="value small">Errors unavailable</div>
+    {% elif log.truncated and not log.lines %}<div class="value small">Errors incomplete</div>
+    {% else %}<div class="value">{{ log.lines | length }}{{ "+" if log.truncated }}</div><div class="label">lines in {{ ERROR_DAYS }} days</div>{% endif %}
+  </a>
+</div>
+{% endblock %}

@@ -9,7 +9,7 @@ from concurrent.futures import Future
 from datetime import datetime
 from typing import Any, Protocol, TypeVar
 
-from .model import DeployLog, ErrorLog, Revision, Run, Traffic
+from .model import DeployLog, ErrorLog, FeedRun, OpsLog, Revision, Run, Traffic
 from .settings import App
 
 T = TypeVar("T")
@@ -29,6 +29,12 @@ class Source(Protocol):
     def runs(self, app: App) -> list[Run]: ...
 
     def errors(self, since: datetime, project: str | None) -> ErrorLog: ...
+
+    def errors_outside(self, since: datetime, projects: tuple[str, ...]) -> ErrorLog: ...
+
+    def feed(self, name: str, since: datetime) -> FeedRun: ...
+
+    def ops(self, since: datetime) -> OpsLog: ...
 
     def requests(self, app: App, since: datetime) -> Traffic: ...
 
@@ -85,6 +91,15 @@ class Cached:
 
     def errors(self, since: datetime, project: str | None) -> ErrorLog:
         return self._read(self._source.errors, since, project)
+
+    def errors_outside(self, since: datetime, projects: tuple[str, ...]) -> ErrorLog:
+        return self._read(self._source.errors_outside, since, projects)
+
+    def feed(self, name: str, since: datetime) -> FeedRun:
+        return self._read(self._source.feed, name, since)
+
+    def ops(self, since: datetime) -> OpsLog:
+        return self._read(self._source.ops, since)
 
     def requests(self, app: App, since: datetime) -> Traffic:
         return self._read(self._source.requests, app, since)

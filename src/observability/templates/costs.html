@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}Costs · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Costs</p>
+<h1>Costs</h1>
+<p class="lede">Every Google Cloud project, against the month's budget.</p>
+{{ feeds.cost_body(spend, true) }}
+{% endblock %}
