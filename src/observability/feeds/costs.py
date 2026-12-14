@@ -19,16 +19,16 @@ _TABLE = re.compile(r"gcp_billing_export_v1_[0-9A-F_]+")
 QUERY = """
 SELECT
   CAST(DATE(usage_start_time) AS STRING) AS day,
-  IFNULL(project.id, '') AS project,
-  service.description AS service,
-  sku.description AS sku,
+  IFNULL(project.id, '') AS project_id,
+  service.description AS service_name,
+  sku.description AS sku_name,
   currency,
   SUM(cost) AS gross,
   SUM(cost) + SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) AS c), 0)) AS net
 FROM `{table}`
 WHERE DATE(usage_start_time) >= DATE_SUB(CURRENT_DATE(), INTERVAL {days} DAY)
-GROUP BY day, project, service, sku, currency
-ORDER BY day, project, service, sku
+GROUP BY day, project_id, service_name, sku_name, currency
+ORDER BY day, project_id, service_name, sku_name
 """
 
 
@@ -64,9 +64,9 @@ def read(fetch: Fetch, token: str, project: str) -> list[dict[str, Any]] | None:
                 rows.append(
                     {
                         "Day": value["day"],
-                        "Project": value["project"],
-                        "Service": value["service"],
-                        "Sku": value["sku"],
+                        "Project": value["project_id"],
+                        "Service": value["service_name"],
+                        "Sku": value["sku_name"],
                         "Currency": value["currency"],
                         "Cost": round(float(value["net"]), 6),
                         "Gross": round(float(value["gross"]), 6),

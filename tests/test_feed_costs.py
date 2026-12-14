@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
+from observability.feeds import costs
 from observability.feeds.__main__ import main
 
 from .fake_api import FakeApi, answer
 
 RUN = "https://github.com/jay-withers/gcp-observability/actions/runs/9/attempts/1"
 TABLE = "gcp_billing_export_v1_0A1B2C_3D4E5F_6A7B8C"
-FIELDS = ["day", "project", "service", "sku", "currency", "gross", "net"]
+FIELDS = ["day", "project_id", "service_name", "sku_name", "currency", "gross", "net"]
 
 
 def tables(*names: str) -> dict[str, Any]:
@@ -85,3 +87,9 @@ def test_a_refused_query_fails_the_run(tmp_path: Path) -> None:
     )
     assert run(api, tmp_path) == 1
     assert not api.written("costs")
+
+
+def test_no_result_column_takes_the_name_of_one_of_the_exports_records() -> None:
+    # `GROUP BY project` would then be ambiguous between the alias and the record.
+    aliases = set(re.findall(r"\bAS (\w+)", costs.QUERY))
+    assert aliases and not aliases & {"project", "service", "sku", "location", "labels"}
