@@ -164,7 +164,7 @@ class FakeSource:
 
     def ops(self, since: datetime) -> OpsLog:
         self._call("ops")
-        return OpsLog(self.checks, truncated=False)
+        return OpsLog(self.checks, truncated=self.cut)
 
     def errors_outside(self, since: datetime, projects: tuple[str, ...]) -> ErrorLog:
         self._call("errors")

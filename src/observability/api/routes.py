@@ -192,11 +192,15 @@ def overview(request: Request) -> Any:
     tiles = [_summary(page, app, rows) for app in apps()]
     failing = [t["failing"] for t in tiles]
     figures = [t["figures"] for t in tiles]
+    security = page.findings()
+    found = feed_pages.open_findings(security, page)
     return page.render(
         "home.html",
         spend=page.spend(page.feed(feed.COSTS)),
         checks=page.feed_checks(),
-        security=page.findings(),
+        security=security,
+        to_act_on=len(found["still_open"][0]) if found["still_open"] else 0,
+        unscanned=found["unscanned"],
         shipped=feed_pages.shipped(page, rows),
         tiles=tiles,
         deploys=rows,

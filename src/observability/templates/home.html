@@ -56,13 +56,16 @@
     <div class="head"><span class="title">Security</span><span class="go" aria-hidden="true">›</span></div>
     {% if security.run is none %}<div class="value small">Security unavailable</div>
     {% elif security.repos is none %}<div class="value small">No data</div>
-    {% else %}<div class="value">{{ security.repos | sum(start=[], attribute="actionable") | selectattr("severity", "in", ["critical", "high"]) | list | length }}</div><div class="label">critical or high to act on</div>{% endif %}
+    {% elif not to_act_on and (unscanned or security.stale) %}<div class="value small">{{ "Not fully scanned" if unscanned else "Out of date" }}</div>
+    {% else %}<div class="value">{{ to_act_on }}</div><div class="label">critical or high to act on{{ " · not fully scanned" if unscanned }}</div>{% endif %}
+    {{ feeds.stale_mark(security.stale) }}
   </a>
   <a class="card nav-tile" href="/delivery">
     <div class="head"><span class="title">Delivery</span><span class="go" aria-hidden="true">›</span></div>
     {% if shipped.run is none %}<div class="value small">Delivery unavailable</div>
     {% elif shipped.view is none %}<div class="value small">No data</div>
     {% else %}<div class="value">{{ shipped.view.features + shipped.view.fixes }}</div><div class="label">features and fixes in {{ WEEKS }} weeks</div>{% endif %}
+    {{ feeds.stale_mark(shipped.stale) }}
   </a>
 </div>
 {% endblock %}

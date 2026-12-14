@@ -45,6 +45,15 @@ def shipped(page: Page, deploys: list[Deploy] | None) -> dict[str, Any]:
     return {"run": run, "view": view, "stale": page.stale(run)}
 
 
+def open_findings(found: dict[str, Any], page: Page) -> dict[str, Any]:
+    """What is still open, and whether any repo's sources were off."""
+    repos = found["repos"]
+    return {
+        "still_open": None if repos is None else delivery.still_open(repos, page.now),
+        "unscanned": any(r.off for r in repos or []),
+    }
+
+
 def _not_found(page: Page) -> HTMLResponse:
     return page.render("notfound.html", code=status.HTTP_404_NOT_FOUND)
 
@@ -107,9 +116,6 @@ def _delivery(page: Page) -> dict[str, Any]:
     fixed = None
     if ship["view"] is not None:
         fixed = delivery.vulnerability_repairs(ship["run"].rows)
-    still = None
-    if security["repos"] is not None:
-        still = delivery.still_open(security["repos"], page.now)
     return {
         "shipped": ship,
         "security": security,
@@ -117,7 +123,7 @@ def _delivery(page: Page) -> dict[str, Any]:
         "cut": cut,
         "broken": delivery.deploy_repairs(deploys) if deploys else None,
         "fixed": fixed,
-        "still_open": still,
+        **open_findings(security, page),
     }
 
 

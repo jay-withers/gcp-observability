@@ -4,16 +4,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from observability import delivery
 from observability.model import Deploy
 
 NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)
 
 
-def deploy(version: str, days: int, outcome: str = "success", repo: str = "health") -> Deploy:
+def deploy(
+    version: str, days: int, outcome: str = "success", repo: str = "health", previous: str = ""
+) -> Deploy:
     when = NOW - timedelta(days=days)
     url = f"https://github.com/jay-withers/{repo}/actions/runs/1"
-    return Deploy(when, repo, repo, version, "", outcome, "manual", None, "", url)
+    return Deploy(when, repo, repo, version, previous, outcome, "manual", None, "", url)
 
 
 def merged(
@@ -96,3 +100,18 @@ def test_a_long_repair_is_said_in_days() -> None:
     assert delivery.format_length(timedelta(minutes=42)) == "42m 00s"
     assert delivery.format_length(timedelta(hours=47)) == "47h 00m"
     assert delivery.format_length(timedelta(days=9, hours=5)) == "9 days"
+
+
+@pytest.mark.parametrize("outcome", ["failed", "rolled_back"])
+def test_a_failed_first_deploy_doesnt_mark_older_releases_as_shipped(outcome: str) -> None:
+    deploys = [deploy("v1.5.0", 10, outcome, previous="v1.0.0"), deploy("v1.6.0", 2)]
+    rows = [merged("v1.2.0", 12), merged("v1.0.0", 20)]
+    # v1.2.0 was never deployed by itself: it went out with v1.6.0.
+    assert shipped(rows, deploys) == {"v1.2.0": 2, "v1.0.0": 20}
+    assert shipped(rows, deploys[:1]) == {"v1.2.0": "not live yet", "v1.0.0": 20}
+
+
+def test_what_the_first_good_deploy_replaced_had_already_shipped() -> None:
+    deploys = [deploy("v1.5.0", 5, previous="v1.2.0")]
+    rows = [merged("v1.2.0", 9), merged("v1.3.0", 8)]
+    assert shipped(rows, deploys) == {"v1.2.0": 9, "v1.3.0": 5}

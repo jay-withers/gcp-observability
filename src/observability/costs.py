@@ -39,7 +39,7 @@ class CostView:
 
     symbol: str
     month: str
-    month_to_date: float
+    month_to_date: float | None
     forecast: float | None
     data_from: date
     data_through: date
@@ -110,12 +110,16 @@ def summarise(
     end = min(newest, today)
     start = end - timedelta(days=DAYS - 1)
     month_start = today.replace(day=1)
-    month_to_date = sum(c.net for c in costs if month_start <= c.day <= today)
-    forecast = None
+    month_to_date = None
     if month_start <= end:
-        # Days that have data, not days gone: the export lags, and began part-way through a month.
-        covered = (end - max(month_start, first)).days + 1
-        forecast = month_to_date / covered * calendar.monthrange(today.year, today.month)[1]
+        month_to_date = sum(c.net for c in costs if month_start <= c.day <= end)
+    forecast = None
+    # The newest day is still arriving. Days that have data, not days gone: the export lags.
+    complete, since = end - timedelta(days=1), max(month_start, first)
+    if since <= complete:
+        spent = sum(c.net for c in costs if since <= c.day <= complete)
+        days = calendar.monthrange(today.year, today.month)[1]
+        forecast = spent / ((complete - since).days + 1) * days
     ranged = [c for c in costs if start <= c.day <= end]
     total = sum(c.net for c in ranged)
     delta = None

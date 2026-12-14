@@ -1,6 +1,7 @@
 """Every covered repo's open findings and checkov skips, as `vulnerabilities` rows.
 
-A repo with no findings gets a `none` row, so clean reads apart from never reached.
+An `off` row names each source a repo has switched off. A repo with no findings and both on
+gets a `none` row, so clean reads apart from never reached.
 """
 
 from __future__ import annotations
@@ -104,8 +105,8 @@ def read(github: GitHub, repos: Sequence[str]) -> list[dict[str, Any]]:
             )
             for skip in skips(files)
         ]
-        # Both sources off: nothing was scanned, which must never read as clean.
-        if code is None and dependabot is None:
-            found.append(_row(repo, Tool="unscanned"))
+        # A source that is off scanned nothing, which must never read as clean.
+        sources = (("code scanning", code), ("Dependabot", dependabot))
+        found += [_row(repo, Tool="off", RuleId=name) for name, alerts in sources if alerts is None]
         rows += found or [_row(repo, Tool="none")]
     return rows

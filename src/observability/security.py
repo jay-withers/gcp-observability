@@ -57,8 +57,16 @@ class RepoSecurity:
     repo: str
     open: list[Finding]
     waivers: list[Finding]
-    # Code scanning and Dependabot both off: no findings isn't clean.
-    unscanned: bool
+    # The sources switched off: with any, no findings isn't clean.
+    off: list[str]
+
+    @property
+    def unscanned(self) -> bool:
+        return len(self.off) == 2
+
+    @property
+    def gap(self) -> str:
+        return f"{' and '.join(self.off)} {'are' if len(self.off) > 1 else 'is'} off"
 
     @property
     def actionable(self) -> list[Finding]:
@@ -75,8 +83,8 @@ class RepoSecurity:
     def worst(self) -> str:
         if self.actionable:
             return self.actionable[0].severity or "unknown"
-        if self.unscanned:
-            return "not scanned"
+        if self.off:
+            return "not scanned" if self.unscanned else "partly scanned"
         return "waiting upstream" if self.waiting else "clean"
 
     @property
@@ -84,7 +92,7 @@ class RepoSecurity:
         if self.actionable:
             tier = self.actionable[0].rank + 3
         else:
-            tier = 2 if self.unscanned else 1 if self.waiting else 0
+            tier = 2 if self.off else 1 if self.waiting else 0
         return (-tier, -self.count("critical"), -self.count("high"), -len(self.open), self.repo)
 
 
@@ -115,7 +123,7 @@ def build(rows: Iterable[Mapping[str, Any]]) -> list[RepoSecurity]:
             by_repo.setdefault(finding.repo, []).append(finding)
     repos = []
     for repo, findings in by_repo.items():
-        real = [f for f in findings if f.tool not in ("none", "unscanned")]
+        real = [f for f in findings if f.tool not in ("none", "off")]
         repos.append(
             RepoSecurity(
                 repo,
@@ -124,7 +132,7 @@ def build(rows: Iterable[Mapping[str, Any]]) -> list[RepoSecurity]:
                     key=lambda f: (-f.rank, not f.fixable, f.tool, f.id),
                 ),
                 sorted((f for f in real if f.accepted), key=lambda f: (f.location, f.rule)),
-                any(f.tool == "unscanned" for f in findings),
+                [f.rule for f in findings if f.tool == "off"],
             )
         )
     return sorted(repos, key=lambda r: r.order)

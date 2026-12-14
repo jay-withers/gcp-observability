@@ -35,7 +35,12 @@
       },
       xAxis: axis({ type: "category", data: chart.labels || chart.dates.map(shortDate), splitLine: { show: false } }),
       // Counts step in whole numbers; spend is often pennies.
-      yAxis: axis({ type: "value", minInterval: chart.money ? 0 : 1 }),
+      yAxis: axis(Object.assign({ type: "value", minInterval: chart.money ? 0 : 1 }, chart.money && {
+        axisLabel: {
+          color: token("--muted"), fontSize: 11,
+          formatter: function (v) { return (v < 0 ? "-" : "") + chart.money + Math.abs(v); },
+        },
+      })),
       series: chart.series.map(function (s) {
         return {
           name: s.name, type: "bar", stack: "all", barMaxWidth: 18,

@@ -5,6 +5,10 @@
 {% if stale %}<p class="banner"><strong>Stale.</strong> The {{ what }}'s latest run is over 36 hours old: see the <a href="/platform/checks">checks</a>.</p>{% endif %}
 {%- endmacro %}
 
+{% macro stale_mark(stale) -%}
+{% if stale %}<div>{{ parts.badge("stale") }}</div>{% endif %}
+{%- endmacro %}
+
 {% macro money(symbol, amount) -%}
 {{ "-" if amount < -0.005 }}{{ symbol }}{{ "{:,.2f}".format(amount | abs) }}
 {%- endmacro %}
@@ -24,28 +28,31 @@
 {% endmacro %}
 
 {# `budget` shows the month against the estate's, so only for the whole of it. #}
-{% macro cost_body(spend, budget=false, by_project=true) %}
+{% macro cost_body(spend, budget=false, by_project=true, who="this app") %}
 {% set v = spend.view %}
 {% if spend.run is none %}
 <div class="card">{{ parts.unread("costs") }}</div>
+{% elif v is none and spend.recorded %}
+{{ stale_banner(spend.stale, "cost feed") }}
+<div class="card"><p class="empty">No billing data for {{ who }}: the cost feed ran and recorded nothing for {{ who }}.</p></div>
 {% elif v is none %}
 <div class="card"><p class="empty">No billing data yet: the cost feed has recorded none in the last 7 days. The <a href="/platform/checks">checks</a> say whether it ran.</p></div>
 {% else %}
 {{ stale_banner(spend.stale, "cost feed") }}
 <p class="sub">Billed after credits, from the billing export, {{ v.data_from.strftime("%-d %b %Y") }} to {{ v.data_through.strftime("%-d %b %Y") }}.</p>
 <div class="tiles">
-  <div class="card tile"><div class="label">{{ v.month }} so far</div><div class="value">{{ money(v.symbol, v.month_to_date) }}</div></div>
+  <div class="card tile"><div class="label">{{ v.month }} so far</div><div class="value{{ ' small' if v.month_to_date is none }}">{{ "No data yet" if v.month_to_date is none else money(v.symbol, v.month_to_date) }}</div></div>
   <div class="card tile"><div class="label">Forecast for {{ v.month }}</div>
     <div class="value">{{ "–" if v.forecast is none else money(v.symbol, v.forecast) }}</div>
     {% if budget and v.forecast is not none and v.forecast > spend.budget %}<div>{{ parts.badge("at risk", "over budget") }}</div>{% endif %}
   </div>
   {% if budget %}
   <div class="card tile"><div class="label">Monthly budget</div><div class="value">{{ money(v.symbol, spend.budget) }}</div>
-    <div class="delta">{{ "%.0f" | format(100 * v.month_to_date / spend.budget) }}% used</div></div>
+    {% if v.month_to_date is not none %}<div class="delta">{{ "%.0f" | format(100 * v.month_to_date / spend.budget) }}% used</div>{% endif %}</div>
   {% endif %}
   <div class="card tile"><div class="label">Last {{ COST_DAYS }} days of data</div><div class="value">{{ money(v.symbol, v.total) }}</div>
     <div class="delta">{{ money(v.symbol, v.gross) }} before credits</div>
-    {% if v.delta is not none %}<div class="delta">{{ "+" if v.delta > 0 }}{{ money(v.symbol, v.delta) }} against the {{ COST_DAYS }} before</div>{% endif %}
+    {% if v.delta is not none %}<div class="delta">{% if v.delta | abs < 0.005 %}The same as{% else %}{{ money(v.symbol, v.delta | abs) }} {{ "more" if v.delta > 0 else "less" }} than{% endif %} the previous {{ COST_DAYS }} days</div>{% endif %}
   </div>
 </div>
 {% if chart_library %}
@@ -65,21 +72,25 @@
 {# The body of a Costs tile. #}
 {% macro cost_tile(spend) %}
 {% if spend.run is none %}<div class="value small">Costs unavailable</div>
-{% elif spend.view is none %}<div class="value small">No cost data</div>
+{% elif spend.view is none and spend.recorded %}<div class="value small">Nothing recorded for it</div>
+{% elif spend.view is none or spend.view.month_to_date is none %}<div class="value small">No cost data</div>
 {% else %}<div class="value">{{ money(spend.view.symbol, spend.view.month_to_date) }}</div><div class="label">so far in {{ spend.view.month }}</div>
 {% endif %}
+{{ stale_mark(spend.stale) }}
 {% endmacro %}
 
 {# The body of a tile that opens the checks. #}
 {% macro check_tile(checks) %}
     {% if checks is none %}<div class="value small">Checks unavailable</div>
-    {% else %}<div class="value">{{ checks | selectattr("problem") | list | length }}</div><div class="label">feeds need a look</div>{% endif %}
+    {% else %}{% set bad = checks | selectattr("problem") | list | length %}<div class="value">{{ bad }}</div><div class="label">feed{{ " needs" if bad == 1 else "s need" }} a look</div>
+    {% if checks | selectattr("status", "equalto", "not read") | list %}<div class="meta foot">Not every entry could be read</div>{% endif %}{% endif %}
 {% endmacro %}
 
 {% macro check_list(checks, now) %}
 <div class="card">
   {% if checks is none %}{{ parts.unread("checks") }}
   {% else %}
+  {% if checks | selectattr("status", "equalto", "not read") | list %}<p class="sub">Not every entry could be read, so a feed shown as not read may have run.</p>{% endif %}
   <ol class="recent">
     {% for c in checks %}
     <li>
@@ -123,13 +134,13 @@
 {% endif %}
 {% endmacro %}
 
-{% macro repairs(found, chart, open, open_note) %}
+{% macro repairs(found, chart, open, open_note, missing="no data") %}
 <div class="tiles">
   <div class="card tile"><div class="label">Typical</div><div class="value">{{ length(found.typical) if found and found.typical is not none else "–" }}</div><div class="delta">the median</div></div>
   <div class="card tile"><div class="label">Fixed</div><div class="value">{{ found.fixed | length if found else "–" }}</div></div>
   <div class="card tile"><div class="label">Longest</div><div class="value">{{ length(found.fixed[0].length(now)) if found and found.fixed else "–" }}</div>
     {% if found and found.fixed %}<div class="delta">{{ found.fixed[0].label }} {{ found.fixed[0].detail }}</div>{% endif %}</div>
-  <div class="card tile"><div class="label">Still open</div><div class="value">{{ open | length if open is not none else "–" }}</div><div class="delta">{{ open_note if open is not none else "no data" }}</div></div>
+  <div class="card tile"><div class="label">Still open</div><div class="value">{{ open | length if open is not none else "–" }}</div><div class="delta">{{ open_note if open is not none else missing }}</div></div>
 </div>
 {% if found and found.fixed and chart_library %}
 <div class="card">

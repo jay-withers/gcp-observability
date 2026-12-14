@@ -14,7 +14,7 @@
     <div class="head"><span class="title">{{ r.repo }}</span><span class="go" aria-hidden="true">›</span></div>
     <div>{{ parts.badge(r.worst) }}</div>
     {% if r.actionable %}<div class="value">{{ r.actionable | length }}</div><div class="label">to act on · {{ r.count("critical") }} critical · {{ r.count("high") }} high</div>
-    {% else %}<div class="value small">{% if r.unscanned %}Code scanning and Dependabot are off{% elif r.waiting %}Nothing to act on{% else %}No open findings{% endif %}</div>{% endif %}
+    {% else %}<div class="value small">{% if r.off %}{{ "Not" if r.unscanned else "Partly" }} scanned: {{ r.gap }}{% elif r.waiting %}Nothing to act on{% else %}No open findings{% endif %}</div>{% endif %}
     <div class="meta foot">{% if r.waiting %}{{ r.waiting | length }} waiting upstream · {% endif %}{{ r.waivers | length }} waiver{{ "s" if r.waivers | length != 1 }}</div>
   </a>
   {% endfor %}

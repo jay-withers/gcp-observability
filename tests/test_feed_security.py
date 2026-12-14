@@ -107,10 +107,18 @@ def test_a_clean_repo_and_an_unscanned_one_read_differently() -> None:
         }
     )
     rows = vulnerabilities.read(gh, ["health", "gcp-landingzone"])
-    assert [(r["Repo"], r["Tool"]) for r in rows] == [
-        ("health", "none"),
-        ("gcp-landingzone", "unscanned"),
+    assert [(r["Repo"], r["Tool"], r["RuleId"]) for r in rows] == [
+        ("health", "none", ""),
+        ("gcp-landingzone", "off", "code scanning"),
+        ("gcp-landingzone", "off", "Dependabot"),
     ]
+
+
+def test_a_repo_with_one_source_off_is_recorded_as_partly_scanned() -> None:
+    off = answer({"message": "no analysis found"}, 404)
+    gh = github({"code-scanning": off, "dependabot": [], "tarball": answer(tarball({}))})
+    rows = vulnerabilities.read(gh, ["health"])
+    assert [(r["Tool"], r["RuleId"]) for r in rows] == [("off", "code scanning")]
 
 
 def test_skips_in_config_files_take_the_comment_that_names_them() -> None:

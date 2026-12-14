@@ -26,8 +26,11 @@ class Check:
         return self.status in ("failed", "overdue", "not reporting")
 
 
-def current(rows: Iterable[Mapping[str, Any]], now: datetime) -> list[Check]:
-    """Each feed's newest outcome, from this repo's runs; a silent one is listed too."""
+def current(rows: Iterable[Mapping[str, Any]], now: datetime, cut: bool = False) -> list[Check]:
+    """Each feed's newest outcome, from this repo's runs; a silent one is listed too.
+
+    With the log `cut` short, a feed that isn't in it may only be unread.
+    """
     latest: dict[str, tuple[datetime, Mapping[str, Any]]] = {}
     for row in rows:
         when = times.parse(row.get("TimeGenerated"))
@@ -39,7 +42,7 @@ def current(rows: Iterable[Mapping[str, Any]], now: datetime) -> list[Check]:
     checks = []
     for kind, (_, title) in feed.CHECKS.items():
         if kind not in latest:
-            checks.append(Check(title, "not reporting"))
+            checks.append(Check(title, "not read" if cut else "not reporting"))
             continue
         when, row = latest[kind]
         status = "overdue" if now - when > OVERDUE else str(row.get("Status") or "unknown")

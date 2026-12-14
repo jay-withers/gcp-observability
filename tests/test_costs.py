@@ -49,7 +49,7 @@ def test_the_month_is_forecast_from_the_days_that_have_data() -> None:
 
 def test_a_month_not_yet_in_the_data_has_no_forecast() -> None:
     view = costs.summarise([row("2026-02-27", 2.0)], TODAY)
-    assert view is not None and view.forecast is None and view.month_to_date == 0.0
+    assert view is not None and view.forecast is None and view.month_to_date is None
 
 
 def test_the_range_is_the_last_30_days_of_data_compared_only_when_both_are_covered() -> None:
@@ -71,3 +71,17 @@ def test_spend_is_broken_down_and_the_small_ones_are_gathered() -> None:
     assert [(b.label, b.value) for b in view.services][:2] == [("s7", 7.0), ("s6", 6.0)]
     assert view.services[0].width == 100.0
     assert view.projects[0].label == "p"
+
+
+def test_the_newest_day_is_still_arriving_so_it_doesnt_shape_the_forecast() -> None:
+    rows = [row("2026-03-09", 2.0), row("2026-03-10", 2.0), row("2026-03-11", 0.1)]
+    view = costs.summarise(rows, TODAY)
+    assert view is not None
+    assert (view.month_to_date, view.forecast) == (4.1, 2.0 * 31)
+    only_partial = costs.summarise([row("2026-03-11", 0.1)], TODAY)
+    assert only_partial is not None and only_partial.forecast is None
+
+
+def test_a_month_with_no_data_yet_has_no_total() -> None:
+    view = costs.summarise([row("2026-02-27", 2.0)], TODAY)
+    assert view is not None and view.month_to_date is None

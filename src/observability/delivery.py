@@ -19,6 +19,7 @@ WEEKS = 12
 DEPLOY_DAYS = 30
 FIX_DAYS = 90
 _VERSION = re.compile(r"v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})")
+_GOOD = ("success", "untested")
 _HOUR, _DAY = timedelta(hours=1), timedelta(days=1)
 DEPLOY_BUCKETS = (("<1h", _HOUR), ("1-4h", 4 * _HOUR), ("4-24h", _DAY), ("1-3d", 3 * _DAY))
 VULNERABILITY_BUCKETS = (
@@ -121,16 +122,27 @@ def _ship(
     if deploys is None or version is None:
         return released, ""
     if deploys:
-        first = _version(deploys[0].version)
-        if released < deploys[0].when and (first is None or version < first):
+        if released < deploys[0].when and _was_live(version, deploys):
             return released, ""
     elif released < now - timedelta(days=DEPLOY_DAYS):
         return released, ""
     for deploy in deploys:
         live = _version(deploy.version)
-        if deploy.outcome in ("success", "untested") and live and live >= version:
+        if deploy.outcome in _GOOD and live and live >= version:
             return deploy.when, ""
     return None, "not live yet"
+
+
+def _was_live(version: tuple[int, ...], deploys: list[Deploy]) -> bool:
+    """Whether a release older than every deploy had gone out before the first of them."""
+    # A failed deploy's version never went live, so only a good one, or what one replaced, tells.
+    for deploy in deploys:
+        if before := _version(deploy.previous):
+            return version <= before
+        if deploy.outcome in _GOOD:
+            first = _version(deploy.version)
+            return first is None or version < first
+    return False
 
 
 def shipped(
@@ -221,7 +233,7 @@ def deploy_repairs(deploys: Sequence[Deploy]) -> Repairs:
             if deploy.outcome in ("failed", "rolled_back"):
                 detail = f"{deploy.version} {deploy.outcome.replace('_', ' ')}"
                 broken = broken or Repair(app.title, detail, deploy.when, None, deploy.run_url)
-            elif deploy.outcome in ("success", "untested") and broken:
+            elif deploy.outcome in _GOOD and broken:
                 repairs.append(
                     Repair(broken.label, broken.detail, broken.start, deploy.when, broken.url)
                 )

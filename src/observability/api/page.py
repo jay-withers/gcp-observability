@@ -113,8 +113,14 @@ class Page:
                 series_by=series_by,
                 titles={a.project: a.title for a in apps()},
             )
-        budget = settings().monthly_budget
-        return {"run": run, "view": view, "stale": self.stale(run), "budget": budget}
+        return {
+            "run": run,
+            "view": view,
+            # The run has rows, so a missing view is only about what `keep` picked.
+            "recorded": run is not None and bool(costs.parse(run.rows)),
+            "stale": self.stale(run),
+            "budget": settings().monthly_budget,
+        }
 
     def findings(self) -> dict[str, Any]:
         """The security feed's repositories; None when there is no run to judge by."""
@@ -124,7 +130,7 @@ class Page:
 
     def feed_checks(self) -> list[checks.Check] | None:
         log = _read(self.source.ops, self._floor - timedelta(days=FEED_DAYS))
-        return None if log is None else checks.current(log.rows, self.now)
+        return None if log is None else checks.current(log.rows, self.now, log.truncated)
 
     def figures(self, app: App) -> slo.Figures | None:
         start = datetime.combine(self.days[0], datetime.min.time(), UTC)

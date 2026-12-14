@@ -8,12 +8,13 @@
 {{ feeds.security_unread(found) }}
 {% if repo %}
 <p class="lede">{{ parts.badge(repo.worst) }} · {{ repo.actionable | length }} to act on, {{ repo.waiting | length }} waiting upstream, read {{ ago(found.run.when, now) }}.</p>
+{% if repo.off %}<p class="banner"><strong>{{ "Not" if repo.unscanned else "Partly" }} scanned:</strong> {{ repo.gap }}, so no findings doesn't mean clean.</p>{% endif %}
 
 <h2 class="section-title">To act on</h2>
 <div class="card">
   {% if repo.actionable %}{{ feeds.findings(repo.actionable) }}
-  {% elif repo.unscanned %}<p class="empty">Not scanned: code scanning and Dependabot are both off, so no findings doesn't mean clean.</p>
   {% elif repo.waiting %}<p class="empty">Every open finding is waiting on an upstream fix.</p>
+  {% elif repo.off %}<p class="empty">Nothing found by what was scanned.</p>
   {% else %}<p class="empty">No open code scanning or Dependabot alerts.</p>{% endif %}
 </div>
 
