@@ -20,6 +20,17 @@ PAGES = [
     "/jobs",
     "/errors",
     "/requests",
+    "/costs",
+    "/apps/health/costs",
+    "/platform",
+    "/platform/checks",
+    "/platform/costs",
+    "/platform/errors",
+    "/security",
+    "/security/health",
+    "/delivery",
+    "/delivery/shipped",
+    "/delivery/fixes",
 ]
 
 
@@ -47,7 +58,9 @@ def test_a_tile_opens_its_apps_page(signed_in: Page) -> None:
     assert overflow <= 0
 
 
-@pytest.mark.parametrize("path", ["/apps/health/requests", "/deploys", "/requests"])
+@pytest.mark.parametrize(
+    "path", ["/apps/health/requests", "/deploys", "/requests", "/costs", "/delivery/shipped"]
+)
 def test_the_charts_draw(signed_in: Page, path: str) -> None:
     if not LIBRARY.is_file():
         pytest.skip("no chart library: `make vendor` fetches it")

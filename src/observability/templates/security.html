@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}Security · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Security</p>
+<h1>Security</h1>
+<p class="lede">Open code scanning and Dependabot findings, and the checkov checks each repository skips.</p>
+{{ feeds.security_unread(found) }}
+{% if found.repos is not none %}
+<div class="nav-tiles apps-grid">
+  {% for r in found.repos %}
+  <a class="card nav-tile" href="/security/{{ r.repo }}">
+    <div class="head"><span class="title">{{ r.repo }}</span><span class="go" aria-hidden="true">›</span></div>
+    <div>{{ parts.badge(r.worst) }}</div>
+    {% if r.actionable %}<div class="value">{{ r.actionable | length }}</div><div class="label">to act on · {{ r.count("critical") }} critical · {{ r.count("high") }} high</div>
+    {% else %}<div class="value small">{% if r.unscanned %}Code scanning and Dependabot are off{% elif r.waiting %}Nothing to act on{% else %}No open findings{% endif %}</div>{% endif %}
+    <div class="meta foot">{% if r.waiting %}{{ r.waiting | length }} waiting upstream · {% endif %}{{ r.waivers | length }} waiver{{ "s" if r.waivers | length != 1 }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

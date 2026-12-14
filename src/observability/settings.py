@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     gcp_project: str = ""
     region: str = "europe-west1"
     demo: bool = False
+    # gcp-landingzone's billing budget, in the billing account's currency.
+    monthly_budget: float = 5
 
     require_passcode: bool = True
     # Absent means a key derived from the passcode, so a scale from zero logs nobody out.

@@ -2,32 +2,20 @@
 
 from __future__ import annotations
 
-import logging
 import os
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
+from datetime import date, timedelta
 from typing import Any
 
 from appkit import csrf
 from fastapi import APIRouter, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
-from .. import deploys, errors, slo, times
+from .. import costs, deploys, feed, slo, times
 from ..model import Deploy, Run
 from ..settings import App, apps, settings
-from ..sources import Refused, Source
-from . import deps
-
-logger = logging.getLogger(__name__)
-
-PACKAGE_DIR = Path(__file__).resolve().parent.parent
-STATIC_DIR = PACKAGE_DIR / "static"
-
-# Logs are kept 30 days.
-HISTORY_DAYS = 30
-ERROR_DAYS = 7
+from . import deps, feed_pages
+from .page import ERROR_DAYS, HISTORY_DAYS, Page, stacked, templates
 
 
 def _title(deploy: Deploy) -> str:
@@ -59,7 +47,6 @@ def _job_runs(runs: list[Run], history: int = 20) -> dict[str, Any]:
     return {"latest": first, "history": older[:history], "hidden": len(older[history:])}
 
 
-templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
 templates.env.globals.update(
     csrf_token=csrf.token,
     app_version=lambda: os.environ.get("IMAGE_TAG", "").strip(),
@@ -69,74 +56,14 @@ templates.env.globals.update(
     job_runs=_job_runs,
     HISTORY_DAYS=HISTORY_DAYS,
     ERROR_DAYS=ERROR_DAYS,
+    stamp=times.stamp,
+    COST_DAYS=costs.DAYS,
     WINDOW_DAYS=slo.WINDOW_DAYS,
     LATENCY_MS=slo.LATENCY_MS,
 )
 
 public = APIRouter()
 router = APIRouter()
-
-
-def _read[T](read: Callable[..., T], *args: Any) -> T | None:
-    """None when the read failed, whatever the reason: one section, never a 500."""
-    try:
-        return read(*args)
-    except Refused as exc:
-        logger.warning("read refused: %s", exc)
-    except Exception:
-        logger.exception("read failed")
-    return None
-
-
-class Page:
-    """One request's reads, all as of the same moment."""
-
-    def __init__(self, request: Request) -> None:
-        self.request = request
-        self.source: Source = request.app.state.source
-        # Whole five minutes, so a read's arguments hold still long enough to be reused.
-        now = datetime.now(UTC)
-        self.now = now
-        self._floor = now.replace(minute=now.minute - now.minute % 5, second=0, microsecond=0)
-        self.days = [now.date() - timedelta(days=n) for n in range(slo.WINDOW_DAYS - 1, -1, -1)]
-
-    def deploys(self) -> tuple[list[Deploy] | None, bool]:
-        """The believable rows, and whether older ones went unread."""
-        log = _read(self.source.deploys, self._floor - timedelta(days=HISTORY_DAYS))
-        return (None, False) if log is None else (deploys.trusted(log.rows), log.truncated)
-
-    def revisions(self, app: App) -> Any:
-        return _read(self.source.revisions, app)
-
-    def runs(self, app: App) -> list[Run] | None:
-        runs = _read(self.source.runs, app)
-        since = self._floor - timedelta(days=HISTORY_DAYS)
-        return None if runs is None else [r for r in runs if r.created >= since]
-
-    def errors(self, app: App | None = None) -> dict[str, Any] | None:
-        since = self._floor - timedelta(days=ERROR_DAYS)
-        log = _read(self.source.errors, since, app.project if app else None)
-        if log is None:
-            return None
-        return {"lines": log.lines, "groups": errors.group(log.lines), "truncated": log.truncated}
-
-    def figures(self, app: App) -> slo.Figures | None:
-        start = datetime.combine(self.days[0], datetime.min.time(), UTC)
-        traffic = _read(self.source.requests, app, start)
-        return None if traffic is None else slo.measure(traffic, self.days)
-
-    def render(self, template: str, *, code: int = 200, **context: Any) -> HTMLResponse:
-        return templates.TemplateResponse(
-            self.request,
-            template,
-            {
-                "now": self.now,
-                "demo": settings().use_demo,
-                "chart_library": Path(settings().vendor_dir, "echarts.min.js").is_file(),
-                **context,
-            },
-            status_code=code,
-        )
 
 
 def _plural(count: int, noun: str, more: bool = False) -> str:
@@ -192,22 +119,15 @@ def _summary(page: Page, app: App, rows: list[Deploy] | None) -> dict[str, Any]:
     }
 
 
-def _stacked(days: list[date], series: list[tuple[str, str, list[int]]]) -> dict[str, Any]:
-    return {
-        "dates": [d.isoformat() for d in days],
-        "series": [{"name": name, "token": token, "data": data} for name, token, data in series],
-    }
-
-
 def _requests_chart(days: list[date], figures: slo.Figures) -> dict[str, Any]:
     tokens = {"2xx": "good", "3xx": "neutral", "4xx": "warning", "5xx": "critical"}
-    return _stacked(days, [(c, f"--status-{tokens[c]}", figures.daily[c]) for c in slo.CLASSES])
+    return stacked(days, [(c, f"--status-{tokens[c]}", figures.daily[c]) for c in slo.CLASSES])
 
 
 def _deploys_chart(page: Page, rows: list[Deploy]) -> dict[str, Any]:
     days = [page.now.date() - timedelta(days=n) for n in range(HISTORY_DAYS - 1, -1, -1)]
     tokens = ("good", "neutral", "warning", "critical")
-    return _stacked(
+    return stacked(
         days,
         [
             (
@@ -274,6 +194,10 @@ def overview(request: Request) -> Any:
     figures = [t["figures"] for t in tiles]
     return page.render(
         "home.html",
+        spend=page.spend(page.feed(feed.COSTS)),
+        checks=page.feed_checks(),
+        security=page.findings(),
+        shipped=feed_pages.shipped(page, rows),
         tiles=tiles,
         deploys=rows,
         cut=cut,
@@ -298,7 +222,8 @@ def app_page(request: Request, repo: str) -> Any:
         return _not_found(request)
     page = Page(request)
     rows, cut = page.deploys()
-    return page.render("app.html", app=app, t=_summary(page, app, rows), cut=cut)
+    spend = page.spend(page.feed(feed.COSTS), lambda p: p == app.project, "Service")
+    return page.render("app.html", app=app, t=_summary(page, app, rows), cut=cut, spend=spend)
 
 
 def _app_deploys(page: Page, app: App) -> dict[str, Any]:
@@ -308,6 +233,11 @@ def _app_deploys(page: Page, app: App) -> dict[str, Any]:
         "cut": cut,
         "revisions": page.revisions(app),
     }
+
+
+def _app_costs(page: Page, app: App) -> dict[str, Any]:
+    spend = page.spend(page.feed(feed.COSTS), lambda p: p == app.project, "Service")
+    return {"spend": spend, "charts": feed_pages.spend_chart(spend)}
 
 
 def _app_requests(page: Page, app: App) -> dict[str, Any]:
@@ -322,6 +252,7 @@ VIEWS: dict[str, tuple[str, Callable[[Page, App], dict[str, Any]]]] = {
     "jobs": ("Jobs", lambda page, app: {"runs": page.runs(app)}),
     "errors": ("Errors", lambda page, app: {"log": page.errors(app)}),
     "requests": ("Requests and SLOs", _app_requests),
+    "costs": ("Costs", _app_costs),
 }
 
 

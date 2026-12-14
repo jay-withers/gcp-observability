@@ -76,3 +76,9 @@ total and diff coverage), `terraform / Terraform`, `terraform-plan` and
   environment doesn't carry (github-repos `operator_variables`).
 - **REST calls through `google-auth`, not the client libraries**: five reads
   don't justify three gRPC SDKs.
+- **The feeds (`observability.feeds`) are standard library only**: the workflows
+  run them on the runner's Python, installing nothing beside their tokens.
+- **A feed's page shows only its newest whole run**, never rows merged across
+  runs: each run is a full snapshot, closed by an entry counting its rows.
+- **No DAST or treemap**: nothing scans the Google Cloud apps with ZAP, and
+  ranked bars say what a treemap would.

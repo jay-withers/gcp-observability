@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}{{ title }} · Platform · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › <a href="/platform">Platform</a> › {{ title }}</p>
+<h1>{{ title }}</h1>
+<p class="lede">Platform</p>
+{% if view == "checks" %}{{ feeds.check_list(checks, now) }}
+{% elif view == "costs" %}{{ feeds.cost_body(spend) }}
+{% else %}{{ parts.error_list(log, now) }}
+{% endif %}
+{% endblock %}

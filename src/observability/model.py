@@ -67,3 +67,20 @@ class Traffic:
 
     days: dict[date, dict[str, int]]
     latency: list[tuple[float, float, int]]
+
+
+@dataclass(frozen=True)
+class FeedRun:
+    """A feed's newest whole run; `when` is None when there is none, which is no data."""
+
+    rows: list[dict[str, Any]]
+    when: datetime | None
+    run_url: str
+
+
+@dataclass(frozen=True)
+class OpsLog:
+    """`ops-events` payloads, newest first; `truncated` when older ones weren't read."""
+
+    rows: list[dict[str, Any]]
+    truncated: bool

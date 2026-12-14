@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}Shipped · Delivery · Observability{% endblock %}
+
+{% macro change(c) %}
+<li>
+  {% if c.url.startswith("https://github.com/") %}<a href="{{ c.url }}" rel="noopener" target="_blank"><div class="what wraps">{{ c.summary }}</div></a>
+  {% else %}<div class="what wraps">{{ c.summary }}</div>{% endif %}
+  <div class="when">{{ ago(c.shipped or c.happened, now) }}</div>
+  <div class="how">{{ "Feature" if c.kind == "feat" else "Fix" }}{% if c.version %} · {{ c.version }}{% elif c.shipped %} · no deploy needed{% endif %}</div>
+  {% if c.waiting %}<div>{{ parts.badge("pending", c.waiting) }}</div>{% endif %}
+</li>
+{% endmacro %}
+
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › <a href="/delivery">Delivery</a> › Shipped</p>
+<h1>Shipped</h1>
+<p class="lede">Features and fixes over the last {{ WEEKS }} weeks. An app's change ships when a successful deploy includes it, any other repository's on release.</p>
+{{ feeds.delivery_unread(shipped) }}
+{% set s = shipped.view %}
+{% if s is not none %}
+{% if not deploys_read or s.waiting is none %}<p class="banner"><strong>{{ "No deploys recorded" if deploys_read else "Deploys unavailable" }}.</strong> Every change is dated by its release, live or not.</p>
+{% elif cut %}<p class="banner">Not every deploy could be read, so a change may show as not live when it is.</p>{% endif %}
+<div class="tiles">
+  <div class="card tile"><div class="label">Features</div><div class="value">{{ s.features }}</div></div>
+  <div class="card tile"><div class="label">Fixes</div><div class="value">{{ s.fixes }}</div></div>
+  <div class="card tile"><div class="label">Still to go out</div><div class="value">{{ "–" if s.waiting is none else s.waiting }}</div></div>
+  <div class="card tile"><div class="label">Renovate updates</div><div class="value">{{ s.renovate }}</div></div>
+</div>
+{% if chart_library %}
+<div class="card">
+  <h2>Shipped per week</h2>
+  <p class="sub">Weeks start on Monday; the last is this one so far.</p>
+  <div class="chart" data-chart="shipped" role="img" aria-label="Features and fixes shipped per week"></div>
+</div>
+{% endif %}
+<h2 class="section-title">By repository</h2>
+<div class="grid halves">
+  {% for r in s.repos %}
+  <div class="card">
+    <h2>{{ r.repo }}</h2>
+    <p class="sub">{{ r.count("feat") }} feature{{ "s" if r.count("feat") != 1 }} · {{ r.count("fix") }} fix{{ "es" if r.count("fix") != 1 }} · {{ r.renovate }} Renovate update{{ "s" if r.renovate != 1 }}</p>
+    <ol class="recent">{% for c in r.changes[:5] %}{{ change(c) }}{% endfor %}</ol>
+    {% if r.changes | length > 5 %}
+    <details>
+      <summary>{{ r.changes | length - 5 }} more</summary>
+      <ol class="recent">{% for c in r.changes[5:] %}{{ change(c) }}{% endfor %}</ol>
+    </details>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="card"><p class="empty">No features or fixes in the last {{ WEEKS }} weeks.</p></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

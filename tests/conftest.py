@@ -11,7 +11,16 @@ from fastapi.testclient import TestClient
 
 from observability import settings as settings_module
 from observability.api.main import create_app
-from observability.model import DeployLog, ErrorLine, ErrorLog, Revision, Run, Traffic
+from observability.model import (
+    DeployLog,
+    ErrorLine,
+    ErrorLog,
+    FeedRun,
+    OpsLog,
+    Revision,
+    Run,
+    Traffic,
+)
 from observability.sources import Refused
 
 PASSCODE = "test-passcode"
@@ -39,6 +48,64 @@ def deploy_row(repo: str = "health", /, **changes: object) -> dict[str, object]:
     return {**row, **changes}
 
 
+def feed_run(rows: list[dict[str, object]], age_hours: float = 2) -> FeedRun:
+    return FeedRun(
+        rows,
+        now() - timedelta(hours=age_hours),
+        "https://github.com/jay-withers/gcp-observability/actions/runs/9/attempts/1",
+    )
+
+
+def stamp(**ago: float) -> str:
+    return (now() - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def cost_row(days_ago: int = 1, **changes: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "Day": (now() - timedelta(days=days_ago)).date().isoformat(),
+        "Project": "jaywithers-health-dev",
+        "Service": "Cloud Run",
+        "Sku": "CPU time",
+        "Currency": "GBP",
+        "Cost": 1.25,
+        "Gross": 2.0,
+    }
+    return {**row, **changes}
+
+
+def finding(**changes: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "Repo": "health",
+        "Tool": "trivy",
+        "Severity": "critical",
+        "State": "open",
+        "RuleId": "CVE-2026-1111",
+        "CveId": "CVE-2026-1111",
+        "Package": "libexpat",
+        "Fixable": True,
+        "Location": "Dockerfile:1",
+        "Summary": "expat overflow",
+        "AlertUrl": "https://github.com/jay-withers/health/security/code-scanning/1",
+        "CreatedAt": stamp(days=9),
+    }
+    return {**row, **changes}
+
+
+def change(**changes: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "Repo": "health",
+        "Kind": "feat",
+        "Summary": "feat: log a swim (#7)",
+        "Severity": "",
+        "Version": "v1.2.3",
+        "StartedAt": None,
+        "HappenedAt": stamp(days=2),
+        "ReleasedAt": stamp(days=2),
+        "Url": "https://github.com/jay-withers/health/pull/7",
+    }
+    return {**row, **changes}
+
+
 class FakeSource:
     """Fixed data for both apps; a method named in `refuse` raises as a 403 would."""
 
@@ -47,6 +114,26 @@ class FakeSource:
         self.calls: list[str] = []
         self.rows = [deploy_row()]
         self.cut = False
+        self.feeds = {
+            "costs": feed_run(
+                [
+                    cost_row(),
+                    cost_row(Project="jaywithers-platform", Service="Artifact Registry", Cost=0.5),
+                ]
+            ),
+            "vulnerabilities": feed_run([finding()]),
+            "delivery": feed_run([change()]),
+        }
+        self.checks = [
+            {
+                "TimeGenerated": stamp(hours=3),
+                "Kind": "cost-feed",
+                "Name": "costs",
+                "Status": "ok",
+                "Detail": "Read and recorded.",
+                "RunUrl": "https://github.com/jay-withers/gcp-observability/actions/runs/8",
+            }
+        ]
 
     def _call(self, name: str) -> None:
         self.calls.append(name)
@@ -70,6 +157,19 @@ class FakeSource:
             Run("health-backup", "health-backup-fail1", "failed", created, 30.0),
             Run("health-garmin", "health-garmin-ok1", "succeeded", created, 61.0),
         ]
+
+    def feed(self, name: str, since: datetime) -> FeedRun:
+        self._call(f"feed:{name}")
+        return self.feeds[name]
+
+    def ops(self, since: datetime) -> OpsLog:
+        self._call("ops")
+        return OpsLog(self.checks, truncated=False)
+
+    def errors_outside(self, since: datetime, projects: tuple[str, ...]) -> ErrorLog:
+        self._call("errors")
+        line = ErrorLine(now() - timedelta(hours=1), "jaywithers-platform", "ghcr", "ERROR pull")
+        return ErrorLog([line], truncated=False)
 
     def errors(self, since: datetime, project: str | None) -> ErrorLog:
         self._call("errors")

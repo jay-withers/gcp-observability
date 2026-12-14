@@ -1,4 +1,4 @@
-// Draws every [data-chart] element as stacked daily bars from the JSON in #chart-data.
+// Draws every [data-chart] element as stacked bars from the JSON in #chart-data.
 // A static file so the CSP's script-src 'self' covers it with no nonce.
 (function () {
   "use strict";
@@ -28,12 +28,14 @@
       grid: { left: 8, right: 8, top: 28, bottom: 4, containLabel: true },
       legend: { top: 0, icon: "roundRect", itemWidth: 10, itemHeight: 10, textStyle: { color: token("--ink-2") } },
       tooltip: {
+        valueFormatter: chart.money ? function (v) { return chart.money + Number(v).toFixed(2); } : undefined,
         trigger: "axis", axisPointer: { type: "shadow" }, confine: true,
         backgroundColor: token("--surface"), borderColor: token("--axis"),
         textStyle: { color: token("--ink"), fontSize: 12 },
       },
-      xAxis: axis({ type: "category", data: chart.dates.map(shortDate), splitLine: { show: false } }),
-      yAxis: axis({ type: "value", minInterval: 1 }),
+      xAxis: axis({ type: "category", data: chart.labels || chart.dates.map(shortDate), splitLine: { show: false } }),
+      // Counts step in whole numbers; spend is often pennies.
+      yAxis: axis({ type: "value", minInterval: chart.money ? 0 : 1 }),
       series: chart.series.map(function (s) {
         return {
           name: s.name, type: "bar", stack: "all", barMaxWidth: 18,

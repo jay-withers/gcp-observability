@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_parts.html" as parts with context %}
+{% import "_feeds.html" as feeds with context %}
 {% block title %}{{ app.title }} · Observability{% endblock %}
 {% block body %}
 <p class="crumb"><a href="/">Overview</a> › {{ app.title }}</p>
@@ -35,6 +36,10 @@
     {% else %}<div class="value">{{ "{:,}".format(t.figures.total) }}</div><div class="label">requests in {{ WINDOW_DAYS }} days</div>
     <div class="meta foot">{{ parts.percent(t.figures.error_rate) }} errors · {{ parts.percent(t.figures.availability.ratio) }} available</div>
     {% endif %}
+  </a>
+  <a class="card nav-tile" href="/apps/{{ app.repo }}/costs">
+    <div class="head"><span class="title">Costs</span><span class="go" aria-hidden="true">›</span></div>
+    {{ feeds.cost_tile(spend) }}
   </a>
 </div>
 {% endblock %}

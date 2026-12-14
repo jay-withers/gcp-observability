@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_feeds.html" as feeds with context %}
+{% block title %}Delivery · Observability{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">Overview</a> › Delivery</p>
+<h1>Delivery</h1>
+<p class="lede">What the repositories ship, and how long problems take to fix.</p>
+{{ feeds.delivery_unread(shipped) }}
+<div class="nav-tiles pair">
+  <a class="card nav-tile" href="/delivery/shipped">
+    <div class="head"><span class="title">Shipped</span><span class="go" aria-hidden="true">›</span></div>
+    {% set s = shipped.view %}
+    {% if s is none %}<div class="value small">No data</div>
+    {% else %}<div class="value">{{ s.features + s.fixes }}</div>
+    <div class="label">{{ s.features }} feature{{ "s" if s.features != 1 }} and {{ s.fixes }} fix{{ "es" if s.fixes != 1 }} in {{ WEEKS }} weeks</div>
+    <div class="meta foot">{{ s.renovate }} Renovate update{{ "s" if s.renovate != 1 }}{% if s.waiting is not none %} · {{ s.waiting }} still to go out{% endif %}</div>
+    {% endif %}
+  </a>
+  <a class="card nav-tile" href="/delivery/fixes">
+    <div class="head"><span class="title">Time to fix</span><span class="go" aria-hidden="true">›</span></div>
+    <div class="meta">Failed deploy, typically: {% if broken is none %}{{ "no data" if deploys_read else "unavailable" }}{% elif broken.typical is none %}none fixed{% else %}{{ length(broken.typical) }}{% endif %}</div>
+    <div class="meta">Vulnerability, typically: {% if fixed is none %}no data{% elif fixed.typical is none %}none fixed{% else %}{{ length(fixed.typical) }}{% endif %}</div>
+    <div class="meta foot">{% if still_open is none %}Open vulnerabilities: no data{% else %}{{ still_open[0] | length }} critical or high to act on now{% endif %}</div>
+  </a>
+</div>
+{% endblock %}

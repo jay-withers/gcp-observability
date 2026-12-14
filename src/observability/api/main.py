@@ -14,7 +14,7 @@ from .. import telemetry
 from ..settings import on_cloud_run, secret, settings
 from ..sources import Cached, Source
 from ..wiring import make_source
-from . import deps, routes
+from . import deps, feed_pages, page, routes
 
 
 @asynccontextmanager
@@ -56,8 +56,9 @@ def create_app(source: Source | None = None) -> FastAPI:
     _alias_probes(app)
 
     app.include_router(routes.public)
-    app.include_router(routes.router, dependencies=[Depends(deps.gate.require_session)])
-    app.mount("/static", StaticFiles(directory=routes.STATIC_DIR), name="static")
+    for router in (routes.router, feed_pages.router):
+        app.include_router(router, dependencies=[Depends(deps.gate.require_session)])
+    app.mount("/static", StaticFiles(directory=page.STATIC_DIR), name="static")
     app.mount("/vendor", StaticFiles(directory=cfg.vendor_dir, check_dir=False), name="vendor")
     return app
 

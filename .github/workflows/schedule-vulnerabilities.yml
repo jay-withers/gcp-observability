@@ -1,0 +1,83 @@
+name: schedule-vulnerabilities
+
+# Daily security feed into the `vulnerabilities` log. GitHub is read with a read-only
+# GitHub App's token, so no GitHub token ever reaches the app.
+on:
+  schedule:
+    - cron: "47 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      PYTHONPATH: src
+      GCP_EVENTS_PROJECT: ${{ vars.GCP_EVENTS_PROJECT }}
+      # The attempt too: a re-run's rows must not join the first attempt's.
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check what is configured
+        id: config
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          NEEDS_APP: "true"
+          APP_ID: ${{ vars.SECURITY_FEED_APP_ID }}
+          # Only whether it is set: the key goes to the token step alone.
+          APP_KEY: ${{ secrets.SECURITY_FEED_APP_KEY != '' && 'set' || '' }}
+        run: python3 -m observability.feeds configured
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        if: steps.config.outputs.events == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+
+      # Read-only, on the covered repos alone; revoked when the job ends.
+      - name: GitHub App token
+        id: app-token
+        if: steps.config.outputs.events == 'true' && steps.config.outputs.app == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.SECURITY_FEED_APP_ID }}
+          private-key: ${{ secrets.SECURITY_FEED_APP_KEY }}
+          owner: jay-withers
+          repositories: ${{ steps.config.outputs.repos }}
+          permission-metadata: read
+          permission-contents: read
+          permission-security-events: read
+          permission-vulnerability-alerts: read
+
+      - name: Read and record
+        id: read
+        if: steps.config.outputs.events == 'true' && steps.config.outputs.app == 'true'
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: python3 -m observability.feeds vulnerabilities
+
+      # What the Platform page's checks show.
+      - name: Record the run's outcome
+        if: always() && steps.auth.outcome == 'success'
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          JOB_STATUS: ${{ job.status }}
+          READ_OUTCOME: ${{ steps.read.outcome }}
+          READ_NOTE: ${{ steps.read.outputs.status }}
+        run: python3 -m observability.feeds outcome vuln-feed
