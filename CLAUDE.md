@@ -10,7 +10,8 @@ traps.
 
 A dashboard for the Google Cloud apps: FastAPI on one Cloud Run service in
 `jaywithers-observability-dev`, shaped like health. It holds no data of its
-own and writes nothing.
+own and writes nothing; the scheduled feed workflows write the log entries it
+reads.
 
 ## Nothing Azure
 
