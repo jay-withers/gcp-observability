@@ -1,5 +1,5 @@
 # The repos the security and delivery feeds cover.
-feed_repos = ["health", "gcp-observability", "gcp-landingzone"]
+feed_repos = ["finances", "health", "gcp-observability", "gcp-landingzone"]
 
 # The apps the dashboard covers. `repo` is the name a deploy records and the page's address.
 [[app]]
@@ -7,6 +7,12 @@ repo = "health"
 title = "Health"
 project = "jaywithers-health-dev"
 service = "health"
+
+[[app]]
+repo = "finances"
+title = "Finances"
+project = "jaywithers-finances-dev"
+service = "finances"
 
 [[app]]
 repo = "gcp-observability"

@@ -46,7 +46,7 @@ def test_an_unconfigured_github_app_is_a_notice_not_a_failure(
     env |= {"APP_ID": "1", "APP_KEY": "-----BEGIN KEY-----"}
     assert main(["configured"], env, FakeApi()) == 0
     assert outputs(out)["app"] == "true"
-    assert outputs(out)["repos"] == "health,gcp-observability,gcp-landingzone"
+    assert outputs(out)["repos"] == "finances,health,gcp-observability,gcp-landingzone"
 
 
 def test_no_events_project_is_a_notice_not_a_failure(
