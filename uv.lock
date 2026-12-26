@@ -42,7 +42,7 @@ wheels = [
 [[package]]
 name = "appkit"
 version = "0.0.0"
-source = { git = "https://github.com/jay-withers/appkit?tag=v0.9.6#6a8b687ffbc9e5fee71297e50692855dd86a447f" }
+source = { git = "https://github.com/jay-withers/appkit?tag=v0.10.0#7d39e0ad99e010ded74e07474ba5f08f265a3428" }
 
 [package.optional-dependencies]
 e2e = [
@@ -1145,8 +1145,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appkit", extras = ["e2e"], marker = "extra == 'dev'", git = "https://github.com/jay-withers/appkit?tag=v0.9.6" },
-    { name = "appkit", extras = ["gcp", "web"], git = "https://github.com/jay-withers/appkit?tag=v0.9.6" },
+    { name = "appkit", extras = ["e2e"], marker = "extra == 'dev'", git = "https://github.com/jay-withers/appkit?tag=v0.10.0" },
+    { name = "appkit", extras = ["gcp", "web"], git = "https://github.com/jay-withers/appkit?tag=v0.10.0" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "google-auth", extras = ["requests"], specifier = ">=2.35" },
     { name = "httpx2", marker = "extra == 'dev'", specifier = ">=0.28" },
