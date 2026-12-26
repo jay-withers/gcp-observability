@@ -42,6 +42,11 @@ class Change:
     shipped: datetime | None
     waiting: str = ""
 
+    @property
+    def link(self) -> str | None:
+        """Only GitHub's: a row's text must never become a link elsewhere."""
+        return self.url if self.url.startswith("https://github.com/") else None
+
 
 @dataclass(frozen=True)
 class RepoShipped:
@@ -51,6 +56,14 @@ class RepoShipped:
 
     def count(self, kind: str) -> int:
         return sum(c.kind == kind and c.shipped is not None for c in self.changes)
+
+    @property
+    def features(self) -> int:
+        return self.count("feat")
+
+    @property
+    def fixes(self) -> int:
+        return self.count("fix")
 
     @property
     def pending(self) -> int:

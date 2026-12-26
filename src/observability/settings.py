@@ -78,3 +78,9 @@ def apps() -> tuple[App, ...]:
 def secret(name: str) -> str:
     """Resolve a secret by its hyphenated Secret Manager name, raising if it is absent."""
     return secretmanager.resolve(name, project=settings().gcp_project)
+
+
+@cache
+def optional_secret(name: str) -> str | None:
+    """Resolve a secret that may not be set, or None. Auth and network errors still raise."""
+    return secretmanager.resolve_optional(name, project=settings().gcp_project)

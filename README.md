@@ -6,7 +6,8 @@ error budgets, costs, security findings and delivery. It is the counterpart of
 from Azure, so it keeps working in an Azure outage.
 
 A Python (FastAPI) app on Cloud Run in `europe-west1`, scaled to zero, behind
-one shared passcode.
+one shared passcode, with a read-only [MCP server](#asking-claude) for Claude
+behind its own token.
 
 ## Pages
 
@@ -52,6 +53,66 @@ workflow runs. The budget shown on Costs is the `monthly_budget` setting.
 95% within 1,000 ms. The latency figures are read from Cloud Monitoring's
 buckets, so they are close, not exact.
 
+## Asking Claude
+
+`/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so a Claude
+app can answer "did anything fail overnight?" from the same reads as the pages.
+It is off until you give it a token.
+
+| Tool | Returns |
+| --- | --- |
+| `apps_overview` | Each app's status, live release, failing jobs, errors over 7 days and requests over 28 days |
+| `deploys` | Deploys over N days (30 at most), for one app or every app |
+| `revisions` | One app's Cloud Run revisions |
+| `job_runs` | Job runs over N days (30 at most), and the jobs failing now |
+| `errors` | Errors over N days (7 at most) grouped by kind, for every app, one app or the platform |
+| `requests_and_slos` | Requests, error rate, p95 latency and the two SLOs over 28 days |
+| `costs` | Month to date, forecast and the last 30 days by project, service and SKU, for everything, one app or the platform |
+| `security_findings` | Each repo's worst finding and counts, and the findings to act on, waiting upstream and waived |
+| `feed_checks` | Each feed's newest outcome |
+| `shipped` | Features and fixes shipped over 12 weeks, and what is still to go out |
+| `time_to_fix` | How long failed deploys and critical and high alerts took to fix, and what is still open |
+
+A read that fails is named in the answer, never given as none or zero. Long
+lists come a page at a time, and a cut answer says how to get the rest.
+
+**Never sent:** client IP addresses, user agents, `Authorization` and cookie
+values, query strings and whole log lines, since anyone who can reach an app can
+write those into its logs. Errors go as kinds, as on the Errors page, with all
+of those masked in each sample. A failed request's sample is its method, path
+and status, and an entry with no message gives only a few named fields, such as
+`error`. Nor are secrets, the passcode or this token, and links go only to
+GitHub.
+
+To set it up:
+
+1. Make a long random token (`openssl rand -hex 32`) and keep it in your
+   password manager.
+2. Store it with the `MCP-TOKEN` command `make secrets` prints.
+3. Start a new revision, so the service reads it:
+
+   ```bash
+   gcloud run services update observability --region europe-west1 \
+     --project jaywithers-observability-dev --update-env-vars "MCP_TOKEN_CHANGED=$(date +%s)"
+   ```
+
+4. In claude.ai, add a custom connector with the URL `make url` prints followed
+   by `/mcp`, and the sign-in method "API key" with the token. It is sent as
+   `Authorization: Bearer <token>`.
+
+The token opens `/mcp` only, never the pages, and the passcode doesn't open
+`/mcp`. Without the right one it answers 401; with none set up, 404; and 503
+when the secret can't be read.
+
+**The service keeps what it read** until its instance stops, the finding that
+there was no token included, which is why step 3 doesn't wait for it to scale
+to zero.
+
+To change the token, store a new one as in step 2, disable or destroy the
+previous version (only a destroyed one stops being billed), repeat step 3, then
+give the connector in claude.ai the new one. To turn `/mcp` off, disable every
+`MCP-TOKEN` version and repeat step 3: it then answers 503.
+
 ## Run it
 
 ```bash
@@ -79,7 +140,8 @@ repo's `dev` environment variables are
      `projects/jaywithers-observability-dev/locations/europe-west1/buckets/estate/views/_AllLogs` <!-- docs-check: ignore -->
    - `roles/monitoring.viewer` on `jaywithers-observability-dev` <!-- docs-check: ignore -->
    - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
-3. Set the passcode: run the command `make secrets` prints.
+3. Set the passcode: run the `APP-PASSCODE` command `make secrets` prints. The
+   `MCP-TOKEN` one is for [Asking Claude](#asking-claude), and can wait.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.

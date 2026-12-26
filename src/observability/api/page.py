@@ -1,4 +1,4 @@
-"""One request's reads, and how a template is rendered. A read may fail: it then gives None."""
+"""One moment's reads, and how a page renders them. A read may fail: it then gives None."""
 
 from __future__ import annotations
 
@@ -51,12 +51,11 @@ def _read[T](read: Callable[..., T], *args: Any) -> T | None:
     return None
 
 
-class Page:
-    """One request's reads, all as of the same moment."""
+class Reads:
+    """A page's or a tool's reads, all as of the same moment."""
 
-    def __init__(self, request: Request) -> None:
-        self.request = request
-        self.source: Source = request.app.state.source
+    def __init__(self, source: Source) -> None:
+        self.source = source
         # Whole five minutes, so a read's arguments hold still long enough to be reused.
         now = datetime.now(UTC)
         self.now = now
@@ -136,6 +135,14 @@ class Page:
         start = datetime.combine(self.days[0], datetime.min.time(), UTC)
         traffic = _read(self.source.requests, app, start)
         return None if traffic is None else slo.measure(traffic, self.days)
+
+
+class Page(Reads):
+    """One request's reads, and its template rendered."""
+
+    def __init__(self, request: Request) -> None:
+        super().__init__(request.app.state.source)
+        self.request = request
 
     def render(self, template: str, *, code: int = 200, **context: Any) -> HTMLResponse:
         return templates.TemplateResponse(

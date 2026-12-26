@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 from appkit import csrf
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from starlette.routing import Route
 
 from observability.api import routes
 from observability.api.main import create_app
@@ -13,14 +13,16 @@ from observability.api.main import create_app
 from .conftest import PASSCODE, FakeSource, clear_caches
 
 PUBLIC = {"/login", "/health", "/healthz", "/ready", "/readyz"}
+# Behind its own token: tests/test_mcp.py.
+BEARER = {"/mcp"}
 
 
 def test_a_signed_out_visitor_is_sent_to_sign_in_from_every_other_route(
     anonymous: TestClient, source: FakeSource
 ) -> None:
     # Whatever is added to the app is either listed here as public or gated.
-    direct = {r.path for r in anonymous.app.routes if isinstance(r, APIRoute)}  # type: ignore[attr-defined]
-    assert direct <= PUBLIC
+    direct = {r.path for r in anonymous.app.routes if isinstance(r, Route)}  # type: ignore[attr-defined]
+    assert direct <= PUBLIC | BEARER
     assert {r.path for r in routes.public.routes} == {"/login"}  # type: ignore[attr-defined]
     gated = [r.path for r in routes.router.routes]  # type: ignore[attr-defined]
     pages = {

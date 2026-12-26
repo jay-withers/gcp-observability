@@ -1,8 +1,8 @@
 # terraform
 
-The Cloud Run service, the account it runs as (`observability-app`) and the
-passcode secret. The account's reads of the log view, metrics and Cloud Run are
-granted in gcp-landingzone: this pipeline has no project IAM.
+The Cloud Run service, the account it runs as (`observability-app`), and the
+passcode and MCP token secrets. The account's reads of the log view, metrics
+and Cloud Run are granted in gcp-landingzone: this pipeline has no project IAM.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -28,7 +28,9 @@ No modules.
 | ---- | ---- |
 | [google_cloud_run_v2_service.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service) | resource |
 | [google_cloud_run_v2_service_iam_member.public](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service_iam_member) | resource |
+| [google_secret_manager_secret.mcp_token](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret) | resource |
 | [google_secret_manager_secret.passcode](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret) | resource |
+| [google_secret_manager_secret_iam_member.mcp_token](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret_iam_member) | resource |
 | [google_secret_manager_secret_iam_member.runtime](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret_iam_member) | resource |
 | [google_service_account.runtime](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
 
