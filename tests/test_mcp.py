@@ -769,6 +769,17 @@ def test_time_to_fix_names_what_it_couldnt_read(server: TestClient, source: Fake
     assert "deploys_fixed" not in page and "vulnerabilities_open" not in page
 
 
+def test_time_to_fix_never_calls_a_cut_deploy_log_whole(
+    server: TestClient, source: FakeSource
+) -> None:
+    source.cut = True
+    source.rows = []
+    page = records(server, "time_to_fix")
+    assert page["deploys_older_unread"] is True
+    assert "older deploy events" in page["unread"]
+    assert not any("deploys" in note for note in page.get("no_data", []))
+
+
 # --- reads that fail ---------------------------------------------------------
 
 # What each single-read tool reads, and what it says it couldn't.

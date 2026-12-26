@@ -403,7 +403,8 @@ def tools(source: Source) -> tuple[Callable[..., str], ...]:
         Deploys: from an app's failed or rolled-back deploy to its next good one, over 30
         days. Vulnerabilities: how long critical and high alerts stayed open, over 90 days,
         and the ones still open to act on; `waiting_upstream` more have no fix published.
-        `*_typical` is the median. `no_data` names what has nothing to tell by.
+        `*_typical` is the median. `no_data` names what has nothing to tell by, and
+        `deploys_older_unread` means older deploys couldn't all be read.
         """
         context = feed_pages.delivery_context(Reads(source))
         lists: dict[str, Sequence[Any]] = {}
@@ -413,11 +414,15 @@ def tools(source: Source) -> tuple[Callable[..., str], ...]:
         broken = context["broken"]
         if not context["deploys_read"]:
             unread.append("deploy events")
+        elif broken is None and context["cut"]:
+            unread.append("older deploy events")
         elif broken is None:
             empty.append("deploys: none recorded in 30 days")
         else:
             lists |= {"deploys_fixed": broken.fixed, "deploys_open": broken.open}
             said["deploys_typical"] = _length(broken.typical)
+        if context["deploys_read"]:
+            said["deploys_older_unread"] = context["cut"]
         fixed = context["fixed"]
         if context["shipped"]["run"] is None:
             unread.append("delivery feed")
