@@ -20,7 +20,7 @@ workflow input. `tests/test_no_azure.py` searches the code, Terraform,
 workflows and Makefile, and the lock file. The shared
 `terraform-deploy.yml`, `container-apps-deploy.yml` and
 `terraform-unlock.yml` default to Azure, so every call passes `cloud: gcp`.
-appkit has no base dependencies; take only its `web` and `gcp` extras.
+appkit has no base dependencies; take only its `web`, `gcp` and `mcp` extras.
 
 ## Traps
 
@@ -54,6 +54,14 @@ appkit has no base dependencies; take only its `web` and `gcp` extras.
   charts out when it is absent.
 - **The release shows beside the name** on signed-in pages (`IMAGE_TAG`), not
   on the sign-in page.
+- **`/mcp` (`api/mcp.py`) reads through `Reads`, like the pages**, so it shares
+  their cache and read limit, and reuses the views' helpers. A read that fails
+  is a `ToolError` or named under `unread`, never none or zero.
+- **`/mcp` sends fields by name** (`SENT`): a new field or record type fails
+  `tests/test_mcp_records.py` until it is listed there or in its `WITHHELD`.
+  Anyone can write into the logs, so no client IP, user agent or whole log line
+  is sent: errors go as the Errors page's kinds, masked (`_masked`), and links
+  only to GitHub. Never secrets, the passcode or the token.
 
 ## Commands
 
@@ -83,3 +91,10 @@ total and diff coverage), `terraform / Terraform`, `terraform-plan` and
   runs: each run is a full snapshot, closed by an entry counting its rows.
 - **No DAST or treemap**: nothing scans the Google Cloud apps with ZAP, and
   ranked bars say what a treemap would.
+- **`/mcp` is read-only**: no tool writes, and it has its own bearer token
+  (`MCP-TOKEN`), never the passcode.
+- **`/mcp` is POST only, with no server stream**: an open one would stop the
+  service scaling to zero.
+- **`/mcp` has the SDK's DNS-rebinding protection off**: it guards an
+  unauthenticated server on localhost, and every request here needs a token no
+  browser holds.

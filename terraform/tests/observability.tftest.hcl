@@ -43,7 +43,7 @@ run "the_app_is_told_which_project_to_read" {
   }
 }
 
-run "the_runtime_account_only_reads_the_passcode" {
+run "the_runtime_account_only_reads_the_passcode_and_the_mcp_token" {
   command = plan
 
   assert {
@@ -51,7 +51,14 @@ run "the_runtime_account_only_reads_the_passcode" {
     error_message = "the app reads APP-PASSCODE"
   }
   assert {
-    condition     = google_secret_manager_secret_iam_member.runtime.role == "roles/secretmanager.secretAccessor"
-    error_message = "the runtime account only reads the secret"
+    condition     = google_secret_manager_secret.mcp_token.secret_id == "MCP-TOKEN"
+    error_message = "/mcp reads MCP-TOKEN"
+  }
+  assert {
+    condition = (
+      google_secret_manager_secret_iam_member.runtime.role == "roles/secretmanager.secretAccessor"
+      && google_secret_manager_secret_iam_member.mcp_token.role == "roles/secretmanager.secretAccessor"
+    )
+    error_message = "the runtime account only reads the secrets"
   }
 }

@@ -47,6 +47,13 @@ def test_reading_an_output_configures_the_backend_first(
     assert shown in result.stdout
 
 
+def test_secrets_prints_a_command_for_each_secret(tmp_path: Path) -> None:
+    result = make(tmp_path, "secrets")
+    assert result.returncode == 0, result.stderr
+    for name in ("APP-PASSCODE", "MCP-TOKEN"):
+        assert f"gcloud secrets versions add {name} --project value --data-file=-" in result.stdout
+
+
 @pytest.mark.parametrize("target", ["secrets", "url"])
 def test_a_missing_output_fails_the_target(tmp_path: Path, target: str) -> None:
     assert make(tmp_path, target, FAKE_UNAPPLIED="1").returncode != 0

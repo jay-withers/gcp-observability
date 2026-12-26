@@ -116,10 +116,12 @@ logs: ## Tail the deployed service's logs
 
 # `$(cat)` takes the value from the keyboard (end with Ctrl-D) without the newline,
 # so it is never part of a command line.
-secrets: ## Print the command that sets the passcode
+secrets: ## Print the commands that set the passcode and the MCP token
 	@$(TF_INIT) >/dev/null
 	@project="$$($(TF_OUTPUT) project_id)" && \
-		echo "printf %s \"\$$(cat)\" | gcloud secrets versions add APP-PASSCODE --project $$project --data-file=-"
+	for name in APP-PASSCODE MCP-TOKEN; do \
+		echo "printf %s \"\$$(cat)\" | gcloud secrets versions add $$name --project $$project --data-file=-"; \
+	done
 
 init: ## terraform init, without configuring the state backend
 	terraform -chdir=$(TF_DIR) init -backend=false

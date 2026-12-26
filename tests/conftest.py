@@ -195,6 +195,7 @@ class FakeSource:
 def clear_caches() -> None:
     settings_module.settings.cache_clear()
     settings_module.secret.cache_clear()
+    settings_module.optional_secret.cache_clear()
 
 
 @pytest.fixture(autouse=True)

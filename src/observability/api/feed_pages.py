@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse
 from .. import delivery, feed
 from ..model import Deploy
 from ..settings import apps
-from .page import Page, stacked, templates
+from .page import Page, Reads, stacked, templates
 
 router = APIRouter()
 templates.env.globals.update(
@@ -31,12 +31,12 @@ def spend_chart(spend: dict[str, Any]) -> dict[str, Any]:
     return {"spend": {**stacked(view.dates, series), "money": view.symbol}}
 
 
-def _platform_spend(page: Page) -> dict[str, Any]:
+def platform_spend(page: Reads) -> dict[str, Any]:
     projects = _app_projects()
     return page.spend(page.feed(feed.COSTS), lambda p: p not in projects, "Service")
 
 
-def shipped(page: Page, deploys: list[Deploy] | None) -> dict[str, Any]:
+def shipped(page: Reads, deploys: list[Deploy] | None) -> dict[str, Any]:
     """The delivery run and what it says shipped."""
     run = page.feed(feed.DELIVERY)
     view = None
@@ -45,7 +45,7 @@ def shipped(page: Page, deploys: list[Deploy] | None) -> dict[str, Any]:
     return {"run": run, "view": view, "stale": page.stale(run)}
 
 
-def open_findings(found: dict[str, Any], page: Page) -> dict[str, Any]:
+def open_findings(found: dict[str, Any], page: Reads) -> dict[str, Any]:
     """What is still open, and whether any repo's sources were off."""
     repos = found["repos"]
     return {
@@ -71,7 +71,7 @@ def platform_page(request: Request) -> Any:
     return page.render(
         "platform.html",
         checks=page.feed_checks(),
-        spend=_platform_spend(page),
+        spend=platform_spend(page),
         log=page.platform_errors(),
     )
 
@@ -85,7 +85,7 @@ def platform_view(request: Request, view: str) -> Any:
     if view == "checks":
         context["checks"] = page.feed_checks()
     elif view == "costs":
-        context["spend"] = spend = _platform_spend(page)
+        context["spend"] = spend = platform_spend(page)
         context["charts"] = spend_chart(spend)
     else:
         context["log"] = page.platform_errors()
@@ -109,7 +109,7 @@ def security_repo(request: Request, repo: str) -> Any:
     return page.render("security_repo.html", name=repo, repo=match, found=found)
 
 
-def _delivery(page: Page) -> dict[str, Any]:
+def delivery_context(page: Reads) -> dict[str, Any]:
     deploys, cut = page.deploys()
     ship = shipped(page, deploys)
     security = page.findings()
@@ -130,13 +130,13 @@ def _delivery(page: Page) -> dict[str, Any]:
 @router.get("/delivery", response_class=HTMLResponse)
 def delivery_page(request: Request) -> Any:
     page = Page(request)
-    return page.render("delivery.html", **_delivery(page))
+    return page.render("delivery.html", **delivery_context(page))
 
 
 @router.get("/delivery/shipped", response_class=HTMLResponse)
 def delivery_shipped(request: Request) -> Any:
     page = Page(request)
-    context = _delivery(page)
+    context = delivery_context(page)
     charts = {}
     if view := context["shipped"]["view"]:
         charts["shipped"] = stacked(
@@ -152,7 +152,7 @@ def delivery_shipped(request: Request) -> Any:
 @router.get("/delivery/fixes", response_class=HTMLResponse)
 def delivery_fixes(request: Request) -> Any:
     page = Page(request)
-    context = _delivery(page)
+    context = delivery_context(page)
     charts = {}
     for name, repairs in (("deploy_fixes", context["broken"]), ("vuln_fixes", context["fixed"])):
         if repairs and repairs.fixed:

@@ -15,14 +15,14 @@ from .. import costs, deploys, feed, slo, times
 from ..model import Deploy, Run
 from ..settings import App, apps, settings
 from . import deps, feed_pages
-from .page import ERROR_DAYS, HISTORY_DAYS, Page, stacked, templates
+from .page import ERROR_DAYS, HISTORY_DAYS, Page, Reads, stacked, templates
 
 
 def _title(deploy: Deploy) -> str:
     return next((a.title for a in apps() if a.repo == deploy.repo), deploy.app)
 
 
-def _failing(runs: list[Run]) -> list[Run]:
+def failing_jobs(runs: list[Run]) -> list[Run]:
     """The jobs whose latest finished run failed."""
     latest: dict[str, Run] = {}
     for run in runs:
@@ -36,7 +36,7 @@ def _job_runs(runs: list[Run], history: int = 20) -> dict[str, Any]:
     latest: dict[str, Run] = {}
     for run in runs:
         latest.setdefault(run.job, run)
-    failed = {r.job: r for r in _failing(runs)}
+    failed = {r.job: r for r in failing_jobs(runs)}
     first = []
     for job, run in sorted(latest.items(), key=lambda item: item[0] not in failed):
         first.append(run)
@@ -92,7 +92,7 @@ def _badges(
     return badges
 
 
-def _summary(page: Page, app: App, rows: list[Deploy] | None) -> dict[str, Any]:
+def summary(page: Reads, app: App, rows: list[Deploy] | None) -> dict[str, Any]:
     """One app's headline figures, for its tile and its page."""
     mine = None if rows is None else [d for d in rows if d.repo == app.repo]
     # What's running is the newest deploy that stayed; a later one that didn't is news.
@@ -102,7 +102,7 @@ def _summary(page: Page, app: App, rows: list[Deploy] | None) -> dict[str, Any]:
         since = since[: since.index(live)]
     failure = next((d for d in since if d.outcome in ("failed", "rolled_back")), None)
     runs = page.runs(app)
-    failing = None if runs is None else _failing(runs)
+    failing = None if runs is None else failing_jobs(runs)
     # Per project: the estate-wide read is capped, and another's flood would fill it.
     log = page.errors(app)
     figures = page.figures(app)
@@ -189,7 +189,7 @@ def overview(request: Request) -> Any:
     page = Page(request)
     rows, cut = page.deploys()
     log = page.errors()
-    tiles = [_summary(page, app, rows) for app in apps()]
+    tiles = [summary(page, app, rows) for app in apps()]
     failing = [t["failing"] for t in tiles]
     figures = [t["figures"] for t in tiles]
     security = page.findings()
@@ -226,8 +226,8 @@ def app_page(request: Request, repo: str) -> Any:
         return _not_found(request)
     page = Page(request)
     rows, cut = page.deploys()
-    summary = _summary(page, app, rows)
-    return page.render("app.html", app=app, t=summary, cut=cut, spend=_app_spend(page, app))
+    t = summary(page, app, rows)
+    return page.render("app.html", app=app, t=t, cut=cut, spend=app_spend(page, app))
 
 
 def _app_deploys(page: Page, app: App) -> dict[str, Any]:
@@ -239,12 +239,12 @@ def _app_deploys(page: Page, app: App) -> dict[str, Any]:
     }
 
 
-def _app_spend(page: Page, app: App) -> dict[str, Any]:
+def app_spend(page: Reads, app: App) -> dict[str, Any]:
     return page.spend(page.feed(feed.COSTS), lambda p: p == app.project, "Service")
 
 
 def _app_costs(page: Page, app: App) -> dict[str, Any]:
-    spend = _app_spend(page, app)
+    spend = app_spend(page, app)
     return {"spend": spend, "charts": feed_pages.spend_chart(spend)}
 
 
