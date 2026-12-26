@@ -76,10 +76,13 @@ It is off until you give it a token.
 A read that fails is named in the answer, never given as none or zero. Long
 lists come a page at a time, and a cut answer says how to get the rest.
 
-**Never sent:** client IP addresses, user agents and whole log lines, since
-anyone who can reach an app can write those into its logs. Errors go as kinds,
-as on the Errors page, with addresses and user agents masked in each sample.
-Nor are secrets, the passcode or this token, and links go only to GitHub.
+**Never sent:** client IP addresses, user agents, `Authorization` and cookie
+values, query strings and whole log lines, since anyone who can reach an app can
+write those into its logs. Errors go as kinds, as on the Errors page, with all
+of those masked in each sample. A failed request's sample is its method, path
+and status, and an entry with no message gives only a few named fields, such as
+`error`. Nor are secrets, the passcode or this token, and links go only to
+GitHub.
 
 To set it up:
 

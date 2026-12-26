@@ -486,6 +486,80 @@ def test_a_visitors_address_and_user_agent_are_never_sent(
     assert "12:30:45" in said
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "ERROR headers [(b'user-agent', b'EvilBot/1.0'), (b'host', b'x')]",
+        "ERROR headers [('user-agent', 'EvilBot/1.0')]",
+        "ERROR level=error user_agent=EvilBot/1.0 path=/x",
+        'ERROR level=error http_user_agent="EvilBot 1.0" path=/x',
+        "ERROR UA: EvilBot/1.0",
+        '10.0.0.1 - - [26/Dec/2026] "GET / HTTP/1.1" 500 12 "-" "EvilBot/1.0 x"',
+        '"10.0.0.1" - "GET / HTTP/1.1" 500 "EvilBot/5.0 x"',
+    ],
+)
+def test_a_user_agent_in_any_shape_is_never_sent(
+    server: TestClient, source: FakeSource, message: str
+) -> None:
+    logged(source, lines((1, message)))
+    assert "EvilBot" not in answer(server, "errors")
+
+
+@pytest.mark.parametrize(
+    ("message", "address"),
+    [
+        ("ERROR remote_addr:2001:db8::1 failed", "2001:db8"),
+        ("ERROR from 01.2.3.4 refused", "01.2.3.4"),
+    ],
+)
+def test_an_address_in_any_shape_is_never_sent(
+    server: TestClient, source: FakeSource, message: str, address: str
+) -> None:
+    logged(source, lines((1, message)))
+    assert address not in answer(server, "errors")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "ERROR Authorization: Bearer sekrit-1",
+        "ERROR Cookie: session=sekrit-2",
+        "ERROR Set-Cookie: session=sekrit-3; HttpOnly",
+        "ERROR sent {'Authorization': 'Bearer sekrit-4'}",
+        "ERROR fetching https://api.example/v1/x?token=sekrit-5 failed",
+        "ERROR retrying cookie=sekrit-6",
+    ],
+)
+def test_credentials_and_query_strings_are_never_sent(
+    server: TestClient, source: FakeSource, message: str
+) -> None:
+    logged(source, lines((1, message)))
+    assert "sekrit" not in answer(server, "errors")
+
+
+def test_a_failed_request_is_sent_as_its_path_alone(server: TestClient, source: FakeSource) -> None:
+    logged(source, lines((1, "GET https://health.jaywithers.uk/login?next=sekrit → 500")))
+    (kind,) = records(server, "errors")["kinds"]
+    assert kind["sample"] == "GET /login → 500"
+
+
+def test_an_entry_without_a_message_sends_only_named_fields(
+    server: TestClient, source: FakeSource
+) -> None:
+    logged(
+        source,
+        lines(
+            (1, json.dumps({"error": "boom", "principalEmail": "someone@example.com"})),
+            (2, json.dumps({"detail": {"token": "sekrit"}})),
+            (3, '{"detail": {"token": "sekrit-cut'),
+        ),
+    )
+    said = answer(server, "errors")
+    assert "boom" in said
+    for leaked in ("someone@example.com", "sekrit"):
+        assert leaked not in said, leaked
+
+
 def test_an_error_log_cut_short_says_older_lines_are_missing(
     server: TestClient, source: FakeSource
 ) -> None:

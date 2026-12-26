@@ -59,9 +59,11 @@ appkit has no base dependencies; take only its `web`, `gcp` and `mcp` extras.
   is a `ToolError` or named under `unread`, never none or zero.
 - **`/mcp` sends fields by name** (`SENT`): a new field or record type fails
   `tests/test_mcp_records.py` until it is listed there or in its `WITHHELD`.
-  Anyone can write into the logs, so no client IP, user agent or whole log line
-  is sent: errors go as the Errors page's kinds, masked (`_masked`), and links
-  only to GitHub. Never secrets, the passcode or the token.
+  Anyone can write into the logs, so no client IP, user agent, credential,
+  query string or whole log line is sent: errors go as the Errors page's kinds
+  with each line passed through `_sample` (masked, a request as its path, an
+  entry with no message as its `_NAMED` fields), and links only to GitHub.
+  Never secrets, the passcode or the token.
 
 ## Commands
 

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from appkit.mcp import paged, record, to_json
 from mcp.server.mcpserver.exceptions import ToolError
@@ -128,11 +130,21 @@ _PARTS = (("job runs", "runs"), ("error logs", "errors"), ("request metrics", "f
 
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)")
 _IPV6 = re.compile(
-    r"(?<![\w:])(?=[:0-9A-Fa-f]*[0-9A-Fa-f])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])"
+    r"(?<!\w)(?=[:0-9A-Fa-f]*[0-9A-Fa-f])(?:[0-9A-Fa-f]{0,4}:){2,8}[0-9A-Fa-f]{0,4}(?![\w:])"
 )
-# As a dump of a request names one: under a quoted key, or as a header line.
-_AGENT = re.compile(r"""(["'][\w-]*agent[\w-]*["']\s*:\s*)(["'])(?:(?!\2)[^\\]|\\.)*\2?""", re.I)
-_AGENT_HEADER = re.compile(r"(user-agent:[ \t]*)[^\r\n]*", re.I)
+# What a dump of a request may carry that its sender chose or that lets someone in: under
+# a quoted key or tuple, as key=value, or as a header line.
+_PRIVATE = r"[\w-]*(?:agent|authorization|cookie)[\w-]*"
+_QUOTED = re.compile(rf"""(b?["']{_PRIVATE}["']\s*[:,]\s*b?)(["'])(?:(?!\2)[^\\]|\\.)*\2?""", re.I)
+_PAIR = re.compile(rf"""(\b(?:{_PRIVATE}|ua)=)(?:"(?:[^"\\\n]|\\.)*"?|[^\s,;&]*)""", re.I)
+_HEADER = re.compile(rf"(\b(?:{_PRIVATE}|ua)[ \t]*:[ \t]*)[^\r\n]*", re.I)
+# A combined access log line ends with the user agent, quoted.
+_ACCESS = re.compile(r'("[A-Z]+ [^"\n]* HTTP/[\d.]+"[ \t]+\d{3}\b[^\n]*?")[^"\n]*("?[ \t]*)$', re.M)
+_QUERY = re.compile(r"(?<=[\w/.-])\?[^\s\"'<>)\]]+")
+# google.py's line for a request with no message, and the fields sent from an entry with none.
+_REQUEST = re.compile(r"([A-Z]+ )(\S+)( → \S*)")
+_NAMED = ("error", "exception", "event", "msg", "code", "status", "methodName", "serviceName")
+_UNNAMED = "(an entry with no message)"
 
 
 def instructions(demo: bool) -> str:
@@ -239,7 +251,7 @@ def tools(source: Source) -> tuple[Callable[..., str], ...]:
         if log is None:
             raise ToolError(_UNREAD.format("error logs"))
         since = reads.now - timedelta(days=days)
-        lines = [replace(x, message=_masked(x.message)) for x in log["lines"] if x.when >= since]
+        lines = [replace(x, message=_sample(x.message)) for x in log["lines"] if x.when >= since]
         return _json(
             paged(
                 limit,
@@ -512,16 +524,40 @@ def _length(length: timedelta | None) -> str | None:
     return None if length is None else format_length(length)
 
 
-def _masked(text: str) -> str:
-    """`text` without IP addresses or user agents: anyone can get those into a log."""
-
-    def address(match: re.Match[str]) -> str:
+def _sample(message: str) -> str:
+    """What may be sent of an error line: anyone can get text into a log."""
+    if request := _REQUEST.fullmatch(message):
+        method, url, status = request.groups()
+        return f"{method}{urlsplit(url).path or '/'}{status}"
+    if message.startswith("{"):
         try:
-            ipaddress.ip_address(match.group())
+            payload = json.loads(message)
         except ValueError:
-            return match.group()
-        return "…"
+            return _UNNAMED
+        named = {k: payload[k] for k in _NAMED if isinstance(payload.get(k), str | int | float)}
+        return _masked(json.dumps(named)) if named else _UNNAMED
+    return _masked(message)
 
-    text = _IPV6.sub(address, _IPV4.sub(address, text))
-    text = _AGENT.sub(lambda match: f"{match.group(1)}{match.group(2)}…{match.group(2)}", text)
-    return _AGENT_HEADER.sub(r"\1…", text)
+
+def _masked(text: str) -> str:
+    """`text` without addresses, user agents, credentials or query strings."""
+
+    def ipv4(match: re.Match[str]) -> str:
+        return "…" if all(int(part) <= 255 for part in match.group().split(".")) else match.group()
+
+    def ipv6(match: re.Match[str]) -> str:
+        found = match.group()
+        # A label before it, as in `addr:2001:db8::1`, may itself be hex.
+        for at in [0, *(i + 1 for i, c in enumerate(found) if c == ":")]:
+            try:
+                ipaddress.IPv6Address(found[at:])
+            except ValueError:
+                continue
+            return f"{found[:at]}…"
+        return found
+
+    text = _IPV6.sub(ipv6, _IPV4.sub(ipv4, text))
+    text = _QUOTED.sub(lambda match: f"{match.group(1)}{match.group(2)}…{match.group(2)}", text)
+    text = _HEADER.sub(r"\1…", _PAIR.sub(r"\1…", text))
+    text = _ACCESS.sub(r"\1…\2", text)
+    return _QUERY.sub("?…", text)
