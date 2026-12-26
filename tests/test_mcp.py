@@ -543,6 +543,22 @@ def test_a_failed_request_is_sent_as_its_path_alone(server: TestClient, source: 
     assert kind["sample"] == "GET /login → 500"
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "GET https://[sekrit/x → 500",
+        "GET https://health.jaywithers.uk/x/10.0.0.1/user-agent:sekrit → 500",
+    ],
+)
+def test_a_failed_requests_path_is_masked_and_never_breaks_the_tool(
+    server: TestClient, source: FakeSource, message: str
+) -> None:
+    logged(source, lines((1, message)))
+    said = answer(server, "errors")
+    assert "sekrit" not in said and "10.0.0.1" not in said
+    assert records(server, "errors")["lines"] == 1
+
+
 def test_an_entry_without_a_message_sends_only_named_fields(
     server: TestClient, source: FakeSource
 ) -> None:

@@ -533,7 +533,11 @@ def _sample(message: str) -> str:
     """What may be sent of an error line: anyone can get text into a log."""
     if request := _REQUEST.fullmatch(message):
         method, url, status = request.groups()
-        return f"{method}{urlsplit(url).path or '/'}{status}"
+        try:
+            path = _masked(urlsplit(url).path) or "/"
+        except ValueError:
+            path = "…"
+        return f"{method}{path}{status}"
     if message.startswith("{"):
         try:
             payload = json.loads(message)
