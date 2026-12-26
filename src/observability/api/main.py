@@ -21,7 +21,7 @@ from . import deps, feed_pages, mcp, page, routes
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Resolve the passcode at startup; a changed secret needs a restart."""
+    """Resolve the passcode at startup (a changed one needs a restart), and serve /mcp."""
     if settings().require_passcode:
         secret("APP-PASSCODE")
     async with app.state.mcp.run():
