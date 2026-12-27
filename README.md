@@ -96,9 +96,11 @@ To set it up:
      --project jaywithers-observability-dev --update-env-vars "MCP_TOKEN_CHANGED=$(date +%s)"
    ```
 
-4. In claude.ai, add a custom connector with the URL `make url` prints followed
-   by `/mcp`, and the sign-in method "API key" with the token. It is sent as
-   `Authorization: Bearer <token>`.
+4. In claude.ai, add a custom connector with the URL
+   `https://observability-gcp.jaywithers.uk/mcp` and the sign-in method
+   "API key" with the token. It is sent as `Authorization: Bearer <token>`.
+   The custom domain is mapped by hand (DNS in jay-withers/cloudflare), so
+   `make url` prints the run.app address instead, which also works.
 
 The token opens `/mcp` only, never the pages, and the passcode doesn't open
 `/mcp`. Without the right one it answers 401; with none set up, 404; and 503
