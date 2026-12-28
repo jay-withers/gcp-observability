@@ -76,9 +76,12 @@ deploy: ## Roll an image tag onto the service (IMAGE_TAG required)
 	@case "$(IMAGE_TAG)" in latest|main|unset) \
 		echo "error: $(IMAGE_TAG) is a moving tag, so a rollback couldn't say what was live." >&2; exit 1;; esac
 	$(TF_INIT)
+	base_url="$$($(TF_OUTPUT) base_url)"; \
+	if [ -z "$$base_url" ]; then \
+		echo "error: Terraform has no base_url output yet: run cd-terraform first." >&2; exit 1; fi; \
 	gcloud run services update "$$($(TF_OUTPUT) service_name)" $(GCP_WHERE) \
 		--image "$$($(TF_OUTPUT) image_repository):$(IMAGE_TAG)" \
-		--update-env-vars "IMAGE_TAG=$(IMAGE_TAG),GCP_PROJECT=$$($(TF_OUTPUT) project_id)"
+		--update-env-vars "IMAGE_TAG=$(IMAGE_TAG),GCP_PROJECT=$$($(TF_OUTPUT) project_id),BASE_URL=$$base_url"
 
 # Empty while the service still runs Terraform's placeholder image.
 deployed-tag: ## Print the image tag live on the service
@@ -116,10 +119,10 @@ logs: ## Tail the deployed service's logs
 
 # `$(cat)` takes the value from the keyboard (end with Ctrl-D) without the newline,
 # so it is never part of a command line.
-secrets: ## Print the commands that set the passcode and the MCP token
+secrets: ## Print the commands that set the passcode, the MCP token and Google sign-in
 	@$(TF_INIT) >/dev/null
 	@project="$$($(TF_OUTPUT) project_id)" && \
-	for name in APP-PASSCODE MCP-TOKEN; do \
+	for name in APP-PASSCODE MCP-TOKEN GOOGLE-SIGN-IN; do \
 		echo "printf %s \"\$$(cat)\" | gcloud secrets versions add $$name --project $$project --data-file=-"; \
 	done
 

@@ -52,6 +52,11 @@ appkit has no base dependencies; take only its `web`, `gcp` and `mcp` extras.
 - **The chart library is fetched, not committed**: the Dockerfile's `ADD` line
   pins it, and `make vendor` reads the URL and hash from there. Pages leave the
   charts out when it is absent.
+- **The Google button links to `BASE_URL`, not a relative path.** The app also
+  answers on its run.app address, where the flow's cookie would never reach the
+  callback. No `BASE_URL`, or no `GOOGLE-SIGN-IN`, means no button.
+- **Query strings are dropped from error lines where the logs are read**
+  (`google.py`): a sign-in callback's carries Google's code.
 - **The release shows beside the name** on signed-in pages (`IMAGE_TAG`), not
   on the sign-in page.
 - **`/mcp` (`api/mcp.py`) reads through `Reads`, like the pages**, so it shares
@@ -94,7 +99,7 @@ total and diff coverage), `terraform / Terraform`, `terraform-plan` and
 - **No DAST or treemap**: nothing scans the Google Cloud apps with ZAP, and
   ranked bars say what a treemap would.
 - **`/mcp` is read-only**: no tool writes, and it has its own bearer token
-  (`MCP-TOKEN`), never the passcode.
+  (`MCP-TOKEN`), never the passcode or a Google session.
 - **`/mcp` is POST only, with no server stream**: an open one would stop the
   service scaling to zero.
 - **`/mcp` has the SDK's DNS-rebinding protection off**: it guards an

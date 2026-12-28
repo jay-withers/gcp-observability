@@ -37,3 +37,22 @@ resource "google_secret_manager_secret_iam_member" "mcp_token" {
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.runtime.member
 }
+
+# The sign-in page shows only the passcode until this has a version.
+resource "google_secret_manager_secret" "google_sign_in" {
+  secret_id = "GOOGLE-SIGN-IN"
+
+  replication {
+    user_managed {
+      replicas {
+        location = var.region
+      }
+    }
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "google_sign_in" {
+  secret_id = google_secret_manager_secret.google_sign_in.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.runtime.member
+}

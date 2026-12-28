@@ -10,5 +10,6 @@ locals {
   common_env = {
     ENVIRONMENT = var.environment
     GCP_PROJECT = var.project_id
+    BASE_URL    = var.base_url
   }
 }

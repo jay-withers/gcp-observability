@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -25,6 +26,10 @@ MAX_FEED_ENTRIES = MAX_ENTRIES * MAX_PAGES
 # Cloud Run keeps up to 1000 executions a job.
 MAX_LIST_PAGES = 60
 
+# Up to the space or quote that ends it, but not the punctuation or closing bracket of
+# the text around it, or a dumped entry's escaped quote.
+_QUERY = re.compile(r"""\?[\w.~%+&;\[\]-]+=(?:(?:[^\s"'<>\\]|\\(?!["']))*[^\s"'<>\\)\].,:;])?""")
+
 
 @cache
 def authorised_session() -> Any:
@@ -46,6 +51,11 @@ def _version(container: dict[str, Any]) -> str:
 
 
 def _message(entry: dict[str, Any]) -> str:
+    # A sign-in callback's query string carries Google's code, wherever it was logged.
+    return _QUERY.sub("", _text(entry))
+
+
+def _text(entry: dict[str, Any]) -> str:
     if text := entry.get("textPayload"):
         return str(text)
     payload = entry.get("jsonPayload") or {}
