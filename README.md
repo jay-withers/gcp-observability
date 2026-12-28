@@ -160,10 +160,13 @@ repo's `dev` environment variables are
 
 ## Deploys
 
-Merging releases a tag and publishes the image. Renovate's releases deploy
-themselves; any other opens a `deploy-pending` issue, and `cd-publish` deploys
-it. Each deploy is smoke-tested on `/health` and `/ready`, and rolled back if
+Merging releases a tag and publishes the image. Releases deploy
+themselves, except one with a major dependency update, or while Terraform is
+waiting to be applied or failed: those open a `deploy-pending` issue, and
+`cd-publish` deploys them. Each deploy is smoke-tested on `/health` and `/ready`, and rolled back if
 that fails. `/ready` reads one log entry as the app's account.
 
-Terraform plans on merge and is applied by running `cd-terraform`. See
+Terraform applies on merge, before the release deploys. A plan that deletes or
+replaces anything opens a `terraform-pending` issue instead and waits for
+`cd-terraform` to be run by hand. See
 [terraform/](terraform/).
