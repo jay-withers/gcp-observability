@@ -65,8 +65,9 @@ To set it up:
    so if another app already uses it, skip to step 5.
 2. Choose **Get started**. Give an app name and your email address, and set the
    audience to **External**.
-3. Under **Audience**, choose **Publish app**. Left in testing, it lets in only the
-   test users listed there.
+3. Under **Audience**, leave the app in **Testing** (publishing needs a home page and
+   a privacy policy), and under **Test users** add everyone who may sign in. An
+   **Internal** app has no test users: choose **Make external**, then **Testing**.
 4. Under **Data access**, add only the scopes `openid` and `.../auth/userinfo.email`.
 5. Under **Clients**, create a client of type **Web application**, or open the one
    there is, and add exactly this authorised redirect URI:
@@ -84,6 +85,13 @@ To set it up:
 
 7. Run `make secrets`, then the `GOOGLE-SIGN-IN` command it prints. The command
    waits without saying anything: paste the line, press Enter, then Ctrl-D.
+   This prints `OK` if it was stored as valid JSON, without showing it:
+
+   ```bash
+   gcloud secrets versions access latest --secret GOOGLE-SIGN-IN \
+     --project jaywithers-observability-dev | python3 -m json.tool >/dev/null && echo OK
+   ```
+
 8. Start a new revision, so the service reads it:
 
    ```bash
@@ -97,11 +105,11 @@ To set it up:
 List Gmail or Google Workspace addresses: for any other, Google can't promise
 that the account is still its owner's.
 
-**To add or remove someone**, change `allowed_emails` in the saved line, then
-repeat steps 7 and 8. Step 8 signs out anyone removed. If they know the passcode
-they can still use it, so change `APP-PASSCODE` too, before step 8, which then
-signs everyone out. Then destroy the previous versions, which are billed until you
-do.
+**To add or remove someone**, change the test users in step 3 and `allowed_emails`
+in the saved line, then repeat steps 7 and 8. Step 8 signs out anyone removed. If
+they know the passcode they can still use it, so change `APP-PASSCODE` too, before
+step 8, which then signs everyone out. Then destroy the previous versions, which
+are billed until you do.
 
 **To turn it off**, destroy every `GOOGLE-SIGN-IN` version and repeat step 8. The
 button goes, and everyone who used it is signed out. Disabling the latest version
