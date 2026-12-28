@@ -19,8 +19,12 @@ def luminance(colour: str) -> float:
 
 
 @pytest.mark.parametrize("theme", [LIGHT, DARK], ids=["light", "dark"])
-@pytest.mark.parametrize("ground", ["page", "surface"])
-def test_muted_text_meets_the_contrast_minimum(theme: str, ground: str) -> None:
+@pytest.mark.parametrize(
+    ("text", "ground"),
+    # The last two are the sign-in page's buttons.
+    [("muted", "page"), ("muted", "surface"), ("page", "ink"), ("ink", "surface")],
+)
+def test_text_meets_the_contrast_minimum(theme: str, text: str, ground: str) -> None:
     token = dict(re.findall(r"--([\w-]+): (#[0-9a-f]{6});", theme))
-    dim, bright = sorted((luminance(token["muted"]), luminance(token[ground])))
+    dim, bright = sorted((luminance(token[text]), luminance(token[ground])))
     assert (bright + 0.05) / (dim + 0.05) >= 4.5

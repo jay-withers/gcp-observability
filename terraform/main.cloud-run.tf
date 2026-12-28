@@ -77,9 +77,9 @@ resource "google_cloud_run_v2_service" "this" {
   depends_on = [google_secret_manager_secret_iam_member.runtime]
 }
 
-# The passcode gate is the front door.
+# The app's own sign-in, Google or the passcode, is the front door.
 resource "google_cloud_run_v2_service_iam_member" "public" {
-  # checkov:skip=CKV_GCP_102: public on purpose, behind the passcode.
+  # checkov:skip=CKV_GCP_102: public on purpose, behind the app's sign-in.
   name     = google_cloud_run_v2_service.this.name
   location = google_cloud_run_v2_service.this.location
   role     = "roles/run.invoker"

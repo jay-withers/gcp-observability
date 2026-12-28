@@ -10,6 +10,7 @@ from appkit import csrf
 from fastapi.testclient import TestClient
 
 from observability import settings as settings_module
+from observability.api import deps
 from observability.api.main import create_app
 from observability.model import (
     DeployLog,
@@ -202,8 +203,19 @@ def clear_caches() -> None:
 def environment(monkeypatch: pytest.MonkeyPatch, tmp_path) -> Iterator[None]:
     """Settings from this environment only: no developer's `.env`, shell or credentials."""
     monkeypatch.chdir(tmp_path)
-    for name in ("GCP_PROJECT", "DEMO", "IMAGE_TAG", "K_SERVICE", "CLOUD_RUN_JOB", "ENVIRONMENT"):
+    for name in (
+        "GCP_PROJECT",
+        "DEMO",
+        "IMAGE_TAG",
+        "K_SERVICE",
+        "CLOUD_RUN_JOB",
+        "ENVIRONMENT",
+        "BASE_URL",
+        "GOOGLE_SIGN_IN",
+    ):
         monkeypatch.delenv(name, raising=False)
+    # A failed read of GOOGLE-SIGN-IN is remembered for a minute, across tests.
+    monkeypatch.setattr(deps.google, "_retry_at", 0.0)
     monkeypatch.setenv("APP_PASSCODE", PASSCODE)
     # Anything that does look for credentials finds none.
     monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(tmp_path / "no-such-key.json"))

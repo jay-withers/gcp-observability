@@ -39,6 +39,23 @@ def test_a_page_without_a_session_goes_to_login(page: Page) -> None:
     assert page.url.endswith("/login")
 
 
+@pytest.mark.parametrize("width", [320, 1280])
+def test_the_google_button_signs_someone_in(
+    page: Page, google_url: str, console_errors: list[str], width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto(f"{google_url}/login")
+    button = page.get_by_role("link", name="Sign in with Google")
+    google, passcode = button.bounding_box(), page.get_by_label("Passcode").bounding_box()
+    assert google and passcode
+    assert google["y"] + google["height"] < passcode["y"]
+    assert google["height"] >= 44 and google["width"] == passcode["width"]
+    assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0
+    button.click()
+    expect(page.locator("h1")).to_be_visible()
+    assert page.url == f"{google_url}/"
+
+
 @pytest.mark.parametrize("path", PAGES)
 def test_every_page_renders_cleanly(signed_in: Page, path: str) -> None:
     response = signed_in.goto(path)

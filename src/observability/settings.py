@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # gcp-landingzone's billing budget, in the billing account's currency.
     monthly_budget: float = 5
 
+    # Where people open the app, for Google sign-in. Empty hides its button.
+    base_url: str = ""
+
     require_passcode: bool = True
     # Absent means a key derived from the passcode, so a scale from zero logs nobody out.
     cookie_secret: str = ""

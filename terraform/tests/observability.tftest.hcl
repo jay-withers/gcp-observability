@@ -3,6 +3,7 @@ mock_provider "google" {}
 variables {
   environment = "dev"
   project_id  = "test-project"
+  base_url    = "https://observability.example.com"
 }
 
 # gcp-landingzone grants the app's reads to this account by name.
@@ -31,19 +32,34 @@ run "the_service_scales_to_zero_in_europe_west1" {
   }
 }
 
-run "the_app_is_told_which_project_to_read" {
+run "the_app_is_told_which_project_to_read_and_its_own_address" {
   command = plan
 
   assert {
     condition = { for e in google_cloud_run_v2_service.this.template[0].containers[0].env : e.name => e.value } == {
       ENVIRONMENT = "dev"
       GCP_PROJECT = "test-project"
+      BASE_URL    = "https://observability.example.com"
     }
-    error_message = "without GCP_PROJECT the app would serve demo data"
+    error_message = "without GCP_PROJECT the app would serve demo data, and without BASE_URL hide Google sign-in"
+  }
+  assert {
+    condition     = output.base_url == "https://observability.example.com"
+    error_message = "make deploy sets BASE_URL from this output"
   }
 }
 
-run "the_runtime_account_only_reads_the_passcode_and_the_mcp_token" {
+run "the_base_url_is_an_https_origin" {
+  command = plan
+
+  variables {
+    base_url = "https://observability.example.com/"
+  }
+
+  expect_failures = [var.base_url]
+}
+
+run "the_runtime_account_only_reads_its_secrets" {
   command = plan
 
   assert {
@@ -55,9 +71,14 @@ run "the_runtime_account_only_reads_the_passcode_and_the_mcp_token" {
     error_message = "/mcp reads MCP-TOKEN"
   }
   assert {
+    condition     = google_secret_manager_secret.google_sign_in.secret_id == "GOOGLE-SIGN-IN"
+    error_message = "Google sign-in reads GOOGLE-SIGN-IN"
+  }
+  assert {
     condition = (
       google_secret_manager_secret_iam_member.runtime.role == "roles/secretmanager.secretAccessor"
       && google_secret_manager_secret_iam_member.mcp_token.role == "roles/secretmanager.secretAccessor"
+      && google_secret_manager_secret_iam_member.google_sign_in.role == "roles/secretmanager.secretAccessor"
     )
     error_message = "the runtime account only reads the secrets"
   }

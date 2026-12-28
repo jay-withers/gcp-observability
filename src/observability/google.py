@@ -54,10 +54,9 @@ def _message(entry: dict[str, Any]) -> str:
     if status := entry.get("protoPayload", {}).get("status", {}).get("message"):
         return str(status)
     if request := entry.get("httpRequest"):
-        return (
-            f"{request.get('requestMethod', '')} {request.get('requestUrl', '')}"
-            f" → {request.get('status', '')}"
-        )
+        # No query string: a sign-in callback's carries Google's code.
+        url = request.get("requestUrl", "").partition("?")[0]
+        return f"{request.get('requestMethod', '')} {url} → {request.get('status', '')}"
     return json.dumps(payload or entry.get("protoPayload", {}))
 
 

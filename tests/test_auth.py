@@ -1,4 +1,4 @@
-"""The passcode gate, and the probes outside it."""
+"""The sign-in gate, and what is outside it."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from observability.api.main import create_app
 
 from .conftest import PASSCODE, FakeSource, clear_caches
 
-PUBLIC = {"/login", "/health", "/healthz", "/ready", "/readyz"}
+SIGN_IN = {"/login", "/login/google", "/login/google/callback"}
+PUBLIC = SIGN_IN | {"/health", "/healthz", "/ready", "/readyz"}
 # Behind its own token: tests/test_mcp.py.
 BEARER = {"/mcp"}
 
@@ -23,7 +24,7 @@ def test_a_signed_out_visitor_is_sent_to_sign_in_from_every_other_route(
     # Whatever is added to the app is either listed here as public or gated.
     direct = {r.path for r in anonymous.app.routes if isinstance(r, Route)}  # type: ignore[attr-defined]
     assert direct <= PUBLIC | BEARER
-    assert {r.path for r in routes.public.routes} == {"/login"}  # type: ignore[attr-defined]
+    assert {r.path for r in routes.public.routes} == SIGN_IN  # type: ignore[attr-defined]
     gated = [r.path for r in routes.router.routes]  # type: ignore[attr-defined]
     pages = {
         "/",

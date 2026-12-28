@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from appkit import csrf
+from appkit.googlesignin import CALLBACK_PATH, Refusal
 from fastapi import APIRouter, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -143,9 +144,24 @@ def _deploys_chart(page: Page, rows: list[Deploy]) -> dict[str, Any]:
 # --- login -------------------------------------------------------------------
 
 
+REFUSALS = {
+    Refusal.CANCELLED: "Signing in with Google was cancelled.",
+    Refusal.EXPIRED: "That sign-in expired. Try again.",
+    Refusal.NOT_ALLOWED: "That Google account isn't allowed here.",
+    Refusal.FAILED: "Signing in with Google didn't work. Try again, or use the passcode.",
+}
+
+
 def _login_page(request: Request, error: str = "", code: int = 200) -> HTMLResponse:
+    # Absolute: the run.app address answers too, but the callback comes back to this one
+    # and needs the cookie the start sets.
+    base = settings().base_url.rstrip("/")
+    google_url = f"{base}/login/google" if deps.google.available() else ""
     return templates.TemplateResponse(
-        request, "login.html", {"error": error, "demo": False}, status_code=code
+        request,
+        "login.html",
+        {"error": error, "demo": False, "google_url": google_url},
+        status_code=code,
     )
 
 
@@ -179,6 +195,20 @@ def login(
         samesite="lax",
     )
     return response
+
+
+@public.get("/login/google", include_in_schema=False)
+def google_start() -> Any:
+    return deps.google.start()
+
+
+@public.get(CALLBACK_PATH, include_in_schema=False)
+def google_callback(request: Request) -> Any:
+    return deps.google.finish(
+        request,
+        to="/",
+        refused=lambda why: _login_page(request, REFUSALS[why], status.HTTP_403_FORBIDDEN),
+    )
 
 
 # --- pages -------------------------------------------------------------------

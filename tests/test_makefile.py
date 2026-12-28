@@ -50,10 +50,23 @@ def test_reading_an_output_configures_the_backend_first(
 def test_secrets_prints_a_command_for_each_secret(tmp_path: Path) -> None:
     result = make(tmp_path, "secrets")
     assert result.returncode == 0, result.stderr
-    for name in ("APP-PASSCODE", "MCP-TOKEN"):
+    for name in ("APP-PASSCODE", "MCP-TOKEN", "GOOGLE-SIGN-IN"):
         assert f"gcloud secrets versions add {name} --project value --data-file=-" in result.stdout
 
 
 @pytest.mark.parametrize("target", ["secrets", "url"])
 def test_a_missing_output_fails_the_target(tmp_path: Path, target: str) -> None:
     assert make(tmp_path, target, FAKE_UNAPPLIED="1").returncode != 0
+
+
+def test_deploy_sets_what_terraform_leaves_alone(tmp_path: Path) -> None:
+    """The service's env is under ignore_changes, so Terraform can't add to it."""
+    gcloud = tmp_path / "bin" / "gcloud"
+    gcloud.parent.mkdir()
+    gcloud.write_text('#!/bin/sh\necho "gcloud $*"\n')
+    gcloud.chmod(0o755)
+    result = make(tmp_path, "deploy", IMAGE_TAG="v1.2.3")
+    assert result.returncode == 0, result.stderr
+    # The last line: make echoes the recipe before the stand-in prints what it was given.
+    ran = result.stdout.splitlines()[-1]
+    assert ran.endswith("--update-env-vars IMAGE_TAG=v1.2.3,GCP_PROJECT=value,BASE_URL=value")

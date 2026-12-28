@@ -16,10 +16,12 @@ from google.api_core.exceptions import PermissionDenied
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
+from observability.api import deps
 from observability.api.main import create_app
 from observability.model import ErrorLine, ErrorLog, FeedRun, Revision, Run
 from observability.settings import App, apps
 
+from . import fake_google
 from .conftest import (
     FakeSource,
     change,
@@ -151,6 +153,22 @@ def test_the_passcode_cookie_does_not_open_mcp(server: TestClient, source: FakeS
         headers={"Accept": HEADERS["Accept"]},
     )
     assert response.status_code == 401
+    assert source.calls == []
+
+
+def test_a_google_session_does_not_open_mcp(
+    server: TestClient, source: FakeSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_google.set_up(monkeypatch, fake_google.config(fake_google.PERSON))
+    server.get(fake_google.start(server), follow_redirects=False)
+    session = server.cookies[deps.COOKIE_NAME]
+    for headers in ({}, {"Authorization": f"Bearer {session}"}):
+        response = server.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={"Accept": HEADERS["Accept"], **headers},
+        )
+        assert response.status_code == 401
     assert source.calls == []
 
 

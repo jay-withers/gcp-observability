@@ -5,9 +5,9 @@ error budgets, costs, security findings and delivery. It is the counterpart of
 [observability](https://github.com/jay-withers/observability), and uses nothing
 from Azure, so it keeps working in an Azure outage.
 
-A Python (FastAPI) app on Cloud Run in `europe-west1`, scaled to zero, behind
-one shared passcode, with a read-only [MCP server](#asking-claude) for Claude
-behind its own token.
+A Python (FastAPI) app on Cloud Run in `europe-west1`, scaled to zero. People
+[sign in](#signing-in) with Google or one shared passcode, and Claude reads it
+through a read-only [MCP server](#asking-claude) behind its own token.
 
 ## Pages
 
@@ -52,6 +52,61 @@ workflow runs. The budget shown on Costs is the `monthly_budget` setting.
 **Targets:** availability 99.5% (requests answered without a 5xx) and latency
 95% within 1,000 ms. The latency figures are read from Cloud Monitoring's
 buckets, so they are close, not exact.
+
+## Signing in
+
+The passcode always works. **Sign in with Google** appears above it once it is
+set up, and lets in only the email addresses you list.
+
+To set it up:
+
+1. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview)
+   and pick the project `jaywithers-platform`. One OAuth client serves every app,
+   so if another app already uses it, skip to step 5.
+2. Choose **Get started**. Give an app name and your email address, and set the
+   audience to **External**.
+3. Under **Audience**, choose **Publish app**. Left in testing, it lets in only the
+   test users listed there.
+4. Under **Data access**, add only the scopes `openid` and `.../auth/userinfo.email`.
+5. Under **Clients**, create a client of type **Web application**, or open the one
+   there is, and add exactly this authorised redirect URI:
+
+   ```text
+   https://observability-gcp.jaywithers.uk/login/google/callback
+   ```
+
+6. Write this on one line, with the client's ID and secret, and keep it in your
+   password manager (Google shows the secret only once):
+
+   ```json
+   {"client_id": "...", "client_secret": "...", "allowed_emails": ["...", "..."]}
+   ```
+
+7. Run `make secrets`, then the `GOOGLE-SIGN-IN` command it prints. The command
+   waits without saying anything: paste the line, press Enter, then Ctrl-D.
+8. Start a new revision, so the service reads it:
+
+   ```bash
+   gcloud run services update observability --region europe-west1 \
+     --project jaywithers-observability-dev --update-env-vars "GOOGLE_SIGN_IN_CHANGED=$(date +%s)"
+   ```
+
+9. Open <https://observability-gcp.jaywithers.uk/login>, choose **Sign in with
+   Google**, and check you land on the overview.
+
+List Gmail or Google Workspace addresses: for any other, Google can't promise
+that the account is still its owner's.
+
+**To add or remove someone**, change `allowed_emails` in the saved line, then
+repeat steps 7 and 8. Step 8 signs out anyone removed. Then destroy the previous
+version, which is billed until you do.
+
+**To turn it off**, destroy every `GOOGLE-SIGN-IN` version and repeat step 8. The
+button goes, and everyone who used it is signed out. Disabling the latest version
+hides the button too, but the app then logs a warning whenever it tries to read it.
+
+If the button is missing, look for a `GOOGLE-SIGN-IN` warning in the service's
+logs: the app writes one when the line is malformed or can't be read.
 
 ## Asking Claude
 
@@ -102,8 +157,8 @@ To set it up:
    The custom domain is mapped by hand (DNS in jay-withers/cloudflare), so
    `make url` prints the run.app address instead, which also works.
 
-The token opens `/mcp` only, never the pages, and the passcode doesn't open
-`/mcp`. Without the right one it answers 401; with none set up, 404; and 503
+The token opens `/mcp` only, never the pages, and neither the passcode nor
+Google sign-in opens `/mcp`. Without the right one it answers 401; with none set up, 404; and 503
 when the secret can't be read.
 
 **The service keeps what it read** until its instance stops, the finding that
@@ -128,6 +183,9 @@ make e2e    # browser tests, installing Chromium
 in with `gcloud auth application-default login` and run
 `GCP_PROJECT=jaywithers-observability-dev make run`.
 
+It shows only the passcode. To try Google sign-in locally, fill in `BASE_URL` and
+`GOOGLE_SIGN_IN` in a `.env` copied from `.env.example`.
+
 ## First-time setup
 
 The project, deploy identity, state bucket, log bucket and image proxy are
@@ -143,7 +201,8 @@ repo's `dev` environment variables are
    - `roles/monitoring.viewer` on `jaywithers-observability-dev` <!-- docs-check: ignore -->
    - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
 3. Set the passcode: run the `APP-PASSCODE` command `make secrets` prints. The
-   `MCP-TOKEN` one is for [Asking Claude](#asking-claude), and can wait.
+   others are for [Asking Claude](#asking-claude) and
+   [signing in with Google](#signing-in), and can wait.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.

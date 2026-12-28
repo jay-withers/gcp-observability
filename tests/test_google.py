@@ -91,7 +91,11 @@ def test_error_lines_read_every_payload_shape() -> None:
                     entry({}, protoPayload={"status": {"message": "audit"}}),
                     entry(
                         {"service_name": "a"},
-                        httpRequest={"requestMethod": "GET", "requestUrl": "/x", "status": 503},
+                        httpRequest={
+                            "requestMethod": "GET",
+                            "requestUrl": "/x?code=c&state=s",
+                            "status": 503,
+                        },
                     ),
                     entry({}, jsonPayload={"other": 1}),
                 ]
