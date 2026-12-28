@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -113,6 +114,37 @@ def test_error_lines_read_every_payload_shape() -> None:
     assert not log.truncated
     sent = session.sent[0][2]["json"]["filter"]
     assert "severity>=ERROR" in sent and 'resource.labels.project_id="p"' in sent
+
+
+@pytest.mark.parametrize(
+    ("logged", "shown"),
+    [
+        ("GET /cb?state=s&code=c failed", "GET /cb failed"),
+        ("GET /cb?flag&code=c failed", "GET /cb failed"),
+        ("GET '/cb?code=c' failed", "GET '/cb' failed"),
+        ("it broke (https://x.test/cb?q=(a)&code=c): 500", "it broke (https://x.test/cb): 500"),
+        ("/a?x=1, then /b?y=2.", "/a, then /b."),
+        ("Retry? attempts=3", "Retry? attempts=3"),
+        ("Really?! Is a=b?", "Really?! Is a=b?"),
+        ("bad pattern (?=x) in WHERE id=? AND y=1", "bad pattern (?=x) in WHERE id=? AND y=1"),
+    ],
+)
+def test_query_strings_are_dropped_and_other_text_kept(logged: str, shown: str) -> None:
+    entries = [
+        {"timestamp": "2026-01-02T00:00:00Z", "textPayload": logged},
+        {"timestamp": "2026-01-02T00:00:00Z", "jsonPayload": {"message": logged}},
+        {"timestamp": "2026-01-02T00:00:00Z", "protoPayload": {"status": {"message": logged}}},
+    ]
+    google, _ = source(Response({"entries": entries}))
+    assert [line.message for line in google.errors(SINCE, None).lines] == [shown] * 3
+
+
+def test_a_dumped_entry_is_still_json_without_its_query_strings() -> None:
+    payload = {"url": "/cb?q=é&code=c", "said": 'GET "/cb?code=c" failed'}
+    entry = {"timestamp": "2026-01-02T00:00:00Z", "jsonPayload": payload}
+    google, _ = source(Response({"entries": [entry]}))
+    [line] = google.errors(SINCE, None).lines
+    assert json.loads(line.message) == {"url": "/cb", "said": 'GET "/cb" failed'}
 
 
 def test_a_flood_of_errors_is_cut_off_and_said_to_be() -> None:

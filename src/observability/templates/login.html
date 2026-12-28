@@ -3,7 +3,7 @@
 {% block header %}{% endblock %}
 {% block body %}
 <div class="card login">
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   {% if google_url %}
   <a class="button" href="{{ google_url }}">Sign in with Google</a>
   <p class="or">or use the passcode</p>
@@ -11,7 +11,7 @@
   <form method="post" action="/login">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <label for="passcode">Passcode</label>
-    <input type="password" id="passcode" name="passcode" autocomplete="current-password"{% if not google_url %} autofocus{% endif %}>
+    <input type="password" id="passcode" name="passcode" autocomplete="current-password"{% if not google_url or request.method == "POST" %} autofocus{% endif %}>
     <button type="submit"{% if google_url %} class="second"{% endif %}>In</button>
   </form>
 </div>

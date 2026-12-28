@@ -7,6 +7,7 @@ Secrets come from the environment, then `.env`, then Secret Manager, so
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from functools import cache, lru_cache
 from pathlib import Path
@@ -38,7 +39,8 @@ class Settings(BaseSettings):
     # gcp-landingzone's billing budget, in the billing account's currency.
     monthly_budget: float = 5
 
-    # Where people open the app, for Google sign-in. Empty hides its button.
+    # Where people open the app, for Google sign-in. Empty hides its button, and anything
+    # but an origin counts as empty rather than stopping the passcode too.
     base_url: str = ""
 
     require_passcode: bool = True
@@ -49,6 +51,12 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 120
     vendor_dir: str = "vendor"
     log_level: str = Field(default="INFO")
+
+    @field_validator("base_url")
+    @classmethod
+    def _origin(cls, value: str) -> str:
+        found = re.fullmatch(r"(https?://[\w.-]+(?::\d+)?)/?", value.strip())
+        return found.group(1) if found else ""
 
     @field_validator("environment")
     @classmethod

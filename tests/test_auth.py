@@ -50,7 +50,7 @@ def test_a_wrong_passcode_is_refused(anonymous: TestClient) -> None:
     token = csrf.token_in(anonymous.get("/login").text)
     response = anonymous.post("/login", data={"passcode": "nope", "csrf_token": token})
     assert response.status_code == 401
-    assert "That is not it." in response.text
+    assert "That passcode isn&#39;t right." in response.text
     assert anonymous.get("/", follow_redirects=False).status_code == 303
 
 

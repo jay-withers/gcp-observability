@@ -6,7 +6,7 @@ import re
 from urllib.error import URLError
 
 import pytest
-from appkit import googlesignin
+from appkit import csrf, googlesignin
 from fastapi.testclient import TestClient
 
 from observability import settings as settings_module
@@ -88,13 +88,34 @@ def test_a_secret_that_cannot_be_read_leaves_the_passcode(
     assert sign_in(anonymous).get("/", follow_redirects=False).status_code == 200
 
 
+@pytest.mark.usefixtures("allowed")
+def test_a_wrong_passcode_is_named_and_its_box_is_ready_again(anonymous: TestClient) -> None:
+    token = csrf.token_in(anonymous.get("/login").text)
+    page = anonymous.post("/login", data={"passcode": "nope", "csrf_token": token})
+    assert page.status_code == 401
+    assert "That passcode isn&#39;t right." in page.text
+    assert BUTTON in page.text and "autofocus" in page.text
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    ["ftp://host", "https://", "https:///x", "https://host/path", "https://host?x", "https://a b"],
+)
+def test_a_base_url_that_is_not_an_origin_hides_the_button(
+    anonymous: TestClient, monkeypatch: pytest.MonkeyPatch, base_url: str
+) -> None:
+    set_up(monkeypatch, fake_google.config(fake_google.PERSON), base_url)
+    assert "google" not in anonymous.get("/login").text.lower()
+
+
 def refused(client: TestClient, url: str, message: str) -> None:
     page = client.get(url, follow_redirects=False)
     assert page.status_code == 403
-    said = re.search(r'<p class="error">(.*?)</p>', page.text)
+    said = re.search(r'<p class="error" role="alert">(.*?)</p>', page.text)
     assert said and message in said.group(1)
     # The way in is still there, and what Google sent isn't.
     assert BUTTON in page.text and 'name="passcode"' in page.text
+    assert "autofocus" not in page.text
     assert "state=" not in page.text and "code=" not in page.text
     assert client.get("/", follow_redirects=False).status_code == 303
 

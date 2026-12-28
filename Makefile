@@ -76,9 +76,12 @@ deploy: ## Roll an image tag onto the service (IMAGE_TAG required)
 	@case "$(IMAGE_TAG)" in latest|main|unset) \
 		echo "error: $(IMAGE_TAG) is a moving tag, so a rollback couldn't say what was live." >&2; exit 1;; esac
 	$(TF_INIT)
+	base_url="$$($(TF_OUTPUT) base_url)"; \
+	if [ -z "$$base_url" ]; then \
+		echo "error: Terraform has no base_url output yet: run cd-terraform first." >&2; exit 1; fi; \
 	gcloud run services update "$$($(TF_OUTPUT) service_name)" $(GCP_WHERE) \
 		--image "$$($(TF_OUTPUT) image_repository):$(IMAGE_TAG)" \
-		--update-env-vars "IMAGE_TAG=$(IMAGE_TAG),GCP_PROJECT=$$($(TF_OUTPUT) project_id),BASE_URL=$$($(TF_OUTPUT) base_url)"
+		--update-env-vars "IMAGE_TAG=$(IMAGE_TAG),GCP_PROJECT=$$($(TF_OUTPUT) project_id),BASE_URL=$$base_url"
 
 # Empty while the service still runs Terraform's placeholder image.
 deployed-tag: ## Print the image tag live on the service

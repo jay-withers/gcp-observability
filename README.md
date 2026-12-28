@@ -98,8 +98,10 @@ List Gmail or Google Workspace addresses: for any other, Google can't promise
 that the account is still its owner's.
 
 **To add or remove someone**, change `allowed_emails` in the saved line, then
-repeat steps 7 and 8. Step 8 signs out anyone removed. Then destroy the previous
-version, which is billed until you do.
+repeat steps 7 and 8. Step 8 signs out anyone removed. If they know the passcode
+they can still use it, so change `APP-PASSCODE` too, before step 8, which then
+signs everyone out. Then destroy the previous versions, which are billed until you
+do.
 
 **To turn it off**, destroy every `GOOGLE-SIGN-IN` version and repeat step 8. The
 button goes, and everyone who used it is signed out. Disabling the latest version

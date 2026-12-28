@@ -55,8 +55,8 @@ appkit has no base dependencies; take only its `web`, `gcp` and `mcp` extras.
 - **The Google button links to `BASE_URL`, not a relative path.** The app also
   answers on its run.app address, where the flow's cookie would never reach the
   callback. No `BASE_URL`, or no `GOOGLE-SIGN-IN`, means no button.
-- **A request's query string is dropped where the logs are read** (`google.py`): a
-  sign-in callback's carries Google's code.
+- **Query strings are dropped from error lines where the logs are read**
+  (`google.py`): a sign-in callback's carries Google's code.
 - **The release shows beside the name** on signed-in pages (`IMAGE_TAG`), not
   on the sign-in page.
 - **`/mcp` (`api/mcp.py`) reads through `Reads`, like the pages**, so it shares

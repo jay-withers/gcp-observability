@@ -119,6 +119,7 @@ ol.recent a .what { text-decoration: underline; text-underline-offset: 3px; }
 .login button, .login .button { display: block; width: 100%; padding: 12px; font: inherit; font-size: 16px; font-weight: 600; text-align: center; text-decoration: none; border: 1px solid var(--ink); border-radius: 10px; background: var(--ink); color: var(--page); cursor: pointer; }
 .login button { margin-top: 10px; }
 .login button.second { background: none; color: var(--ink); }
+.login button:focus-visible, .login .button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .login .or { margin: 14px 0; font-size: 13px; color: var(--muted); text-align: center; }
 .login .error { color: var(--bad-text); font-size: 14px; margin: 0 0 8px; }
 

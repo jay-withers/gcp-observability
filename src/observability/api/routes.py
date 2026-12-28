@@ -155,8 +155,7 @@ REFUSALS = {
 def _login_page(request: Request, error: str = "", code: int = 200) -> HTMLResponse:
     # Absolute: the run.app address answers too, but the callback comes back to this one
     # and needs the cookie the start sets.
-    base = settings().base_url.rstrip("/")
-    google_url = f"{base}/login/google" if deps.google.available() else ""
+    google_url = f"{settings().base_url}/login/google" if deps.google.available() else ""
     return templates.TemplateResponse(
         request,
         "login.html",
@@ -184,7 +183,7 @@ def login(
         return _login_page(request, error, status.HTTP_403_FORBIDDEN)
     if not deps.gate.check_passcode(passcode):
         # Wrong and unconfigured passcodes get the same message.
-        return _login_page(request, "That is not it.", status.HTTP_401_UNAUTHORIZED)
+        return _login_page(request, "That passcode isn't right.", status.HTTP_401_UNAUTHORIZED)
     response = RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(
         deps.COOKIE_NAME,
