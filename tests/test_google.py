@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from observability.google import GoogleSource
-from observability.settings import App
+from observability.settings import App, apps
 from observability.sources import Refused
 from observability.times import parse
 
@@ -241,6 +241,61 @@ def test_requests_read_counts_by_class_and_latency_buckets() -> None:
     )
     assert 'resource.labels.project_id="jaywithers-health-dev"' in kwargs["params"]["filter"]
     assert 'resource.labels.service_name="health"' in kwargs["params"]["filter"]
+
+
+def test_an_apps_own_request_metric_gives_both_its_counts_and_its_latency() -> None:
+    def series(status_class: str, end: str, *buckets: str) -> dict[str, Any]:
+        distribution = {
+            "count": str(sum(map(int, buckets))),
+            "bucketOptions": {"explicitBuckets": {"bounds": [0.5, 1]}},
+            "bucketCounts": list(buckets),
+        }
+        point = {"interval": {"endTime": end}, "value": {"distributionValue": distribution}}
+        return {"metric": {"labels": {"status_class": status_class}}, "points": [point]}
+
+    app = APP.model_copy(update={"request_metric": "health_visitor_requests"})
+    google, session = source(
+        Response(
+            {
+                "timeSeries": [
+                    series("2", "2026-01-03T00:00:00Z", "3", "1"),
+                    series("2", "2026-01-03T01:00:00Z", "2", "0", "1"),
+                    series("5", "2026-01-03T01:00:00Z", "1"),
+                    # A distribution with nothing in it carries no count.
+                    {
+                        "points": [
+                            {
+                                "interval": {"endTime": "2026-01-03T02:00:00Z"},
+                                "value": {"distributionValue": {}},
+                            }
+                        ]
+                    },
+                ]
+            }
+        )
+    )
+    traffic = google.requests(app, SINCE)
+    assert traffic.days[date(2026, 1, 2)] == {"2xx": 4}
+    assert traffic.days[date(2026, 1, 3)]["2xx"] == 3
+    assert traffic.days[date(2026, 1, 3)]["5xx"] == 1
+    assert sorted(traffic.latency) == [
+        (0.0, 500.0, 1),
+        (0.0, 500.0, 2),
+        (0.0, 500.0, 3),
+        (500.0, 1000.0, 1),
+        (1000.0, float("inf"), 1),
+    ]
+    [(_, _, kwargs)] = session.sent
+    wanted = 'metric.type="logging.googleapis.com/user/health_visitor_requests"'
+    assert wanted in kwargs["params"]["filter"]
+    assert 'resource.labels.project_id="jaywithers-health-dev"' in kwargs["params"]["filter"]
+    assert kwargs["params"]["aggregation.groupByFields"] == "metric.labels.status_class"
+
+
+def test_health_is_measured_without_the_workers_checks() -> None:
+    assert {a.repo: a.request_metric for a in apps() if a.request_metric} == {
+        "health": "health_visitor_requests"
+    }
 
 
 def test_explicit_latency_buckets_are_read_too() -> None:
