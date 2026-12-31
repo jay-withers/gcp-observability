@@ -7,6 +7,8 @@ repo = "health"
 title = "Health"
 project = "jaywithers-health-dev"
 service = "health"
+# From health's Terraform: every request but the failover Worker's check each minute.
+request_metric = "health_visitor_requests"
 
 [[app]]
 repo = "finances"

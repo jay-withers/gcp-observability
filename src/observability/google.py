@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -279,7 +280,7 @@ class GoogleSource:
         # Through the observability project, which is every app project's metrics scope.
         url = f"{MONITORING}/projects/{self._project}/timeSeries"
         params: dict[str, Any] = {
-            "filter": f'metric.type="run.googleapis.com/{metric}"'
+            "filter": f'metric.type="{metric}"'
             ' AND resource.type="cloud_run_revision"'
             f' AND resource.labels.project_id="{app.project}"'
             f' AND resource.labels.service_name="{app.service}"',
@@ -295,10 +296,12 @@ class GoogleSource:
         now = datetime.now(UTC)
         # The next whole hour, so the hourly bins fall on the hour.
         end = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        if app.request_metric:
+            return self._own_metric(app, since, end)
         days: dict[Any, dict[str, int]] = {}
         for series in self._series(
             app,
-            "request_count",
+            "run.googleapis.com/request_count",
             since,
             end,
             alignmentPeriod="3600s",
@@ -312,8 +315,32 @@ class GoogleSource:
         window = f"{int((end - since).total_seconds())}s"
         latency = [
             bucket
-            for series in self._series(app, "request_latencies", since, end, alignmentPeriod=window)
+            for series in self._series(
+                app, "run.googleapis.com/request_latencies", since, end, alignmentPeriod=window
+            )
             for point in series.get("points", [])
             for bucket in _buckets(point["value"].get("distributionValue", {}))
         ]
         return Traffic(days, latency)
+
+    def _own_metric(self, app: App, since: datetime, end: datetime) -> Traffic:
+        """Counts and latency from one distribution, whose values are seconds."""
+        days: dict[Any, dict[str, int]] = {}
+        latency: Counter[tuple[float, float]] = Counter()
+        for series in self._series(
+            app,
+            f"logging.googleapis.com/user/{app.request_metric}",
+            since,
+            end,
+            alignmentPeriod="3600s",
+            groupByFields="metric.labels.status_class",
+        ):
+            code = series.get("metric", {}).get("labels", {}).get("status_class", "") + "xx"
+            for point in series.get("points", []):
+                distribution = point["value"].get("distributionValue", {})
+                if finished := times.parse(point["interval"]["endTime"]):
+                    day = days.setdefault((finished - timedelta(seconds=1)).date(), {})
+                    day[code] = day.get(code, 0) + int(distribution.get("count", 0))
+                for low, high, count in _buckets(distribution):
+                    latency[low * 1000, high * 1000] += count
+        return Traffic(days, [(low, high, count) for (low, high), count in latency.items()])

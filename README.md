@@ -51,7 +51,9 @@ workflow runs. The budget shown on Costs is the `monthly_budget` setting.
 
 **Targets:** availability 99.5% (requests answered without a 5xx) and latency
 95% within 1,000 ms. The latency figures are read from Cloud Monitoring's
-buckets, so they are close, not exact.
+buckets, so they are close, not exact. health's come from its own log-based metric
+(`request_metric` in `apps.toml`), because the failover Worker's check every minute
+would hide its visitors. They start on 31 December 2026.
 
 ## Signing in
 

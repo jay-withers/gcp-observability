@@ -22,6 +22,9 @@ class App(BaseModel, frozen=True):
     title: str
     project: str
     service: str
+    # A log-based metric of each request's seconds, by `status_class`, for an app whose
+    # traffic includes checks that would drown its visitors. Empty means Cloud Run's own.
+    request_metric: str = ""
 
 
 class Settings(BaseSettings):
