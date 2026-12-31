@@ -19,7 +19,7 @@ jobs:
       id-token: write
       contents: read
       actions: read # the in-progress check
-    uses: jay-withers/workflows/.github/workflows/terraform-unlock.yml@3d9c1b0fa0c55d692fd8ea379e598082acb951e5 # v1.50.5
+    uses: jay-withers/workflows/.github/workflows/terraform-unlock.yml@82a44ac3b107e181151c072ea0aed80f8cbb305f # v1.52.0
     with:
       lock-id: ${{ inputs.lock-id }}
       environment: dev
