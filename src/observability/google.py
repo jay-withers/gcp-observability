@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -325,7 +326,7 @@ class GoogleSource:
     def _own_metric(self, app: App, since: datetime, end: datetime) -> Traffic:
         """Counts and latency from one distribution, whose values are seconds."""
         days: dict[Any, dict[str, int]] = {}
-        latency: list[tuple[float, float, int]] = []
+        latency: Counter[tuple[float, float]] = Counter()
         for series in self._series(
             app,
             f"logging.googleapis.com/user/{app.request_metric}",
@@ -340,7 +341,6 @@ class GoogleSource:
                 if finished := times.parse(point["interval"]["endTime"]):
                     day = days.setdefault((finished - timedelta(seconds=1)).date(), {})
                     day[code] = day.get(code, 0) + int(distribution.get("count", 0))
-                latency += [
-                    (low * 1000, high * 1000, count) for low, high, count in _buckets(distribution)
-                ]
-        return Traffic(days, latency)
+                for low, high, count in _buckets(distribution):
+                    latency[low * 1000, high * 1000] += count
+        return Traffic(days, [(low, high, count) for (low, high), count in latency.items()])

@@ -19,6 +19,7 @@ from observability.costs import Bar, Cost
 from observability.delivery import Change, Repair, Repairs, RepoShipped, Shipped
 from observability.model import DeployLog, ErrorLine, ErrorLog, FeedRun, OpsLog, Traffic
 from observability.security import Finding, RepoSecurity
+from observability.settings import App
 
 from .conftest import PASSCODE, FakeSource, clear_caches
 from .test_mcp import INITIALIZE, REQUIRED, TOKEN, TOOLS, call, rpc
@@ -28,6 +29,7 @@ _BILLING = "billing rows, sent only as the Costs page sums them"
 
 # Fields `record` never sends, and what becomes of each instead.
 WITHHELD: dict[tuple[type, str], str] = {
+    (App, "request_metric"): "which metric the figures are read from",
     (DeployLog, "rows"): "raw payloads: only those `deploys.trusted` believes go out, as deploys",
     (DeployLog, "truncated"): "sent as `older_unread`",
     (ErrorLog, "lines"): _RAW,

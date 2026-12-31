@@ -278,10 +278,9 @@ def test_an_apps_own_request_metric_gives_both_its_counts_and_its_latency() -> N
     assert traffic.days[date(2026, 1, 2)] == {"2xx": 4}
     assert traffic.days[date(2026, 1, 3)]["2xx"] == 3
     assert traffic.days[date(2026, 1, 3)]["5xx"] == 1
+    # Whole buckets: a percentile taken over one bucket's parts would be wrong.
     assert sorted(traffic.latency) == [
-        (0.0, 500.0, 1),
-        (0.0, 500.0, 2),
-        (0.0, 500.0, 3),
+        (0.0, 500.0, 6),
         (500.0, 1000.0, 1),
         (1000.0, float("inf"), 1),
     ]
