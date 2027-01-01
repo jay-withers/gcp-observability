@@ -46,9 +46,6 @@ class Settings(BaseSettings):
     # but an origin counts as empty rather than stopping the passcode too.
     base_url: str = ""
 
-    # Where traces and logs are sent over OTLP/HTTP. Empty sends none.
-    otlp_endpoint: str = ""
-
     require_passcode: bool = True
     # Absent means a key derived from the passcode, so a scale from zero logs nobody out.
     cookie_secret: str = ""

@@ -9,14 +9,3 @@ variable "image_proxy" {
   type        = string
   default     = "europe-west1-docker.pkg.dev/jaywithers-platform/ghcr"
 }
-
-variable "otlp_endpoint" {
-  description = "Where the app sends its traces and logs over OTLP/HTTP, with the secret OTLP-TOKEN as the key. Empty sends none."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = can(regex("^(https://[A-Za-z0-9./_-]+)?$", var.otlp_endpoint))
-    error_message = "otlp_endpoint must be empty or an https:// URL: the key is sent to it."
-  }
-}
