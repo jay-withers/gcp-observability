@@ -191,6 +191,8 @@ def served(tmp_path: Path, dsn: str) -> tuple[list[dict[str, str]], float]:
                         break
                     except httpx2.TransportError:
                         time.sleep(0.05)
+                else:
+                    pytest.fail(f"it never answered: {output.read_text()}")
                 # By hand: a client keeps a Secure cookie off http.
                 done = client.post(
                     "/login",
@@ -236,6 +238,17 @@ def test_a_sentry_that_hangs_holds_up_stopping_only_for_the_one_flush(
 ) -> None:
     _, seconds = served(tmp_path, slow(20).dsn)
     assert seconds < telemetry.FLUSH_SECONDS + 2
+
+
+def test_a_dead_sentry_adds_no_error_to_the_logs_and_the_dsn_stays_out_of_them(
+    tmp_path: Path,
+) -> None:
+    lines, _ = served(tmp_path, f"http://{KEY}@127.0.0.1:{testing.free_port()}/42")
+    # This app's own Errors page counts lines at ERROR.
+    assert [line["logger"] for line in lines if line["severity"] not in ("INFO", "WARNING")] == [
+        "observability.api.page"
+    ]
+    assert KEY not in json.dumps(lines)
 
 
 def test_a_line_logged_as_the_app_fails_to_start_is_sent(
