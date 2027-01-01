@@ -212,6 +212,8 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path) -> Iterator[None]:
         "ENVIRONMENT",
         "BASE_URL",
         "GOOGLE_SIGN_IN",
+        "OTLP_ENDPOINT",
+        "OTLP_TOKEN",
     ):
         monkeypatch.delenv(name, raising=False)
     # A failed read of GOOGLE-SIGN-IN is remembered for a minute, across tests.

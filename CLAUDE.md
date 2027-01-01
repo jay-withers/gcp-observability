@@ -11,7 +11,7 @@ traps.
 A dashboard for the Google Cloud apps: FastAPI on one Cloud Run service in
 `jaywithers-observability-dev`, shaped like health. It holds no data of its
 own and writes nothing; the scheduled feed workflows write the log entries it
-reads.
+reads. Its own traces and logs also go to New Relic.
 
 ## Nothing Azure
 
@@ -20,7 +20,8 @@ workflow input. `tests/test_no_azure.py` searches the code, Terraform,
 workflows and Makefile, and the lock file. The shared
 `terraform-deploy.yml`, `container-apps-deploy.yml` and
 `terraform-unlock.yml` default to Azure, so every call passes `cloud: gcp`.
-appkit has no base dependencies; take only its `web`, `gcp` and `mcp` extras.
+appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
+`otel` extras.
 
 ## Traps
 
@@ -69,6 +70,13 @@ appkit has no base dependencies; take only its `web`, `gcp` and `mcp` extras.
   with each line passed through `_sample` (masked, a request as its path, an
   entry with no message as its `_NAMED` fields), and links only to GitHub.
   Never secrets, the passcode or the token.
+- **Only `serving()` sends telemetry**, and only a server calls it. Don't move
+  `telemetry.export` to `create_app` or module level: the tests use both. It must
+  run before the app starts.
+- **The `observability` and `appkit` loggers' messages leave Google**, for New
+  Relic: never log a visitor's details, or anything read from another app's logs.
+- **Stopping takes up to 9 of Cloud Run's 10 seconds**: 6 for open requests, then
+  3 for the flush that ends the lifespan (both in `telemetry.py`).
 
 ## Commands
 

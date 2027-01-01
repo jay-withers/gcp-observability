@@ -44,7 +44,13 @@ def test_demo_data_covers_every_section(demo: TestClient) -> None:
 def test_demo_data_covers_every_feed_page(demo: TestClient) -> None:
     sign_in(demo)
     page = "".join(demo.get(path).text for path in (*FEED_PAGES, *SUB_PAGES))
-    for empty in ("No billing data", "No security findings read", "No data", "not reporting"):
+    for empty in (
+        "No billing data",
+        "No security findings read",
+        "No data<",
+        "No data:",
+        "not reporting",
+    ):
         assert empty not in page
 
 

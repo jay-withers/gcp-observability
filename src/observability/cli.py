@@ -40,12 +40,14 @@ def main(argv: list[str] | None = None) -> int:
     # SIGTERM is how Cloud Run stops an idle instance, so not a failure.
     with contextlib.suppress(_Terminated):
         uvicorn.run(
-            "observability.api.main:app",
+            "observability.api.main:serving",
+            factory=True,
             host=args.host,
             port=args.port,
             reload=args.reload,
             access_log=False,
             # Its loggers then reach the root handler `telemetry` set up.
             log_config=None,
+            timeout_graceful_shutdown=telemetry.REQUESTS_SECONDS,
         )
     return 0
