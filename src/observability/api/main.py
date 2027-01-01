@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from appkit import csrf, headers, health
 from appkit.mcp import BearerGate, session_manager
+from appkit.telemetry import flush
 from fastapi import Depends, FastAPI
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
@@ -22,10 +23,13 @@ from . import deps, feed_pages, mcp, page, routes
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Resolve the passcode at startup (a changed one needs a restart), and serve /mcp."""
-    if settings().require_passcode:
-        secret("APP-PASSCODE")
-    async with app.state.mcp.run():
-        yield
+    try:
+        if settings().require_passcode:
+            secret("APP-PASSCODE")
+        async with app.state.mcp.run():
+            yield
+    finally:
+        flush()
 
 
 def _alias_probes(app: FastAPI) -> None:
@@ -76,3 +80,9 @@ def create_app(source: Source | None = None) -> FastAPI:
 # Here as well as in the CLI: `--reload` serves from a child that only imports this.
 telemetry.configure()
 app = create_app()
+
+
+def serving() -> FastAPI:
+    """`app`, sending telemetry. Only a server calls this, so importing the module sends none."""
+    telemetry.export(app)
+    return app

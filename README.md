@@ -182,6 +182,44 @@ previous version (only a destroyed one stops being billed), repeat step 3, then
 give the connector in claude.ai the new one. To turn `/mcp` off, disable every
 `MCP-TOKEN` version and repeat step 3: it then answers 503.
 
+## Telemetry
+
+The app sends its own traces and logs to [New Relic](https://one.eu.newrelic.com)
+(EU), as the service `gcp-observability`. Google's logs are unchanged, and nothing
+here depends on New Relic: without the key, or when New Relic is down, the app
+works as before and at most logs warnings.
+
+- **Sent:** each request's method, route (`/apps/{repo}`, never the address asked
+  for), status, timing and error type; each call to a Google API as its method,
+  host, status and timing; and the app's own log lines with their level, and for
+  an exception its type and stack.
+- **Not sent:** query strings, headers, bodies, cookies, IP addresses, who signed
+  in, the key itself, anything the dashboards show from other apps' logs, and
+  other libraries' log lines. Probes (`/health`, `/ready`) and the Google sign-in
+  callback aren't traced. Demo data, tests and `observability selfcheck` send
+  nothing.
+
+To set it up:
+
+1. In New Relic, open **API keys** from the user menu, create a key of type
+   **Ingest - License**, and keep it in your password manager.
+2. Store it with the `OTLP-TOKEN` command `make secrets` prints.
+3. Start a new revision, so the service reads it:
+
+   ```bash
+   gcloud run services update observability --region europe-west1 \
+     --project jaywithers-observability-dev --update-env-vars "OTLP_TOKEN_CHANGED=$(date +%s)"
+   ```
+
+4. Open a few pages, then look for `gcp-observability` under **APM & Services**.
+   Cloud Run gives an idle instance no CPU, so the last lines can wait until the
+   next request, or until it stops.
+
+To turn it off, set `otlp_endpoint = ""` in `terraform/environments/dev.tfvars`
+and release, or destroy every `OTLP-TOKEN` version and repeat step 3. To use
+another OTLP/HTTP receiver, change the endpoint; the key goes in an `api-key`
+header.
+
 ## Run it
 
 ```bash
@@ -213,8 +251,8 @@ repo's `dev` environment variables are
    - `roles/monitoring.viewer` on `jaywithers-observability-dev` <!-- docs-check: ignore -->
    - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
 3. Set the passcode: run the `APP-PASSCODE` command `make secrets` prints. The
-   others are for [Asking Claude](#asking-claude) and
-   [signing in with Google](#signing-in), and can wait.
+   others are for [Asking Claude](#asking-claude),
+   [signing in with Google](#signing-in) and [telemetry](#telemetry), and can wait.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.

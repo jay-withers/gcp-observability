@@ -32,3 +32,8 @@ output "runtime_service_account_email" {
   description = "The account the app reads as: gcp-landingzone grants it the log view, metrics and Cloud Run."
   value       = google_service_account.runtime.email
 }
+
+output "otlp_endpoint" {
+  description = "Where the app sends its traces and logs, which `make deploy` tells it."
+  value       = var.otlp_endpoint
+}
