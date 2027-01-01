@@ -215,10 +215,11 @@ To set it up:
    Cloud Run gives an idle instance no CPU, so the last lines can wait until the
    next request, or until it stops.
 
-To turn it off, set `otlp_endpoint = ""` in `terraform/environments/dev.tfvars`
-and release, or destroy every `OTLP-TOKEN` version and repeat step 3. To use
-another OTLP/HTTP receiver, change the endpoint; the key goes in an `api-key`
-header.
+To turn it off quickly, disable every `OTLP-TOKEN` version and repeat step 3. To
+turn it off for good, or use another OTLP/HTTP receiver, change `otlp_endpoint` in
+`terraform/environments/dev.tfvars` (empty is off), merge, and wait for
+`cd-terraform`. Then run `cd-publish` by hand with the live tag: a Terraform-only
+merge doesn't deploy the app. The key goes in an `api-key` header.
 
 ## Run it
 

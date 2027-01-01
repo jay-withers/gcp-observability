@@ -18,6 +18,10 @@ from .settings import on_cloud_run, optional_secret, settings
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
+# Stopping: how long open requests get, then the flush. Cloud Run allows 10 in all.
+REQUESTS_SECONDS = 6
+FLUSH_SECONDS = 3
+
 logger = logging.getLogger(__name__)
 
 

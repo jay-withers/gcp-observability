@@ -48,7 +48,6 @@ def main(argv: list[str] | None = None) -> int:
             access_log=False,
             # Its loggers then reach the root handler `telemetry` set up.
             log_config=None,
-            # Seconds. Cloud Run allows 10 after SIGTERM, and the flush that follows takes up to 5.
-            timeout_graceful_shutdown=3,
+            timeout_graceful_shutdown=telemetry.REQUESTS_SECONDS,
         )
     return 0

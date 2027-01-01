@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with app.state.mcp.run():
             yield
     finally:
-        flush()
+        flush(telemetry.FLUSH_SECONDS * 1000)
 
 
 def _alias_probes(app: FastAPI) -> None:

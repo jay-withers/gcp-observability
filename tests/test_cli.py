@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 from typing import Any
 
 import pytest
 import uvicorn
-from appkit.telemetry import flush
+from fastapi.testclient import TestClient
 
 from observability import cli, selfcheck
+from observability.api import main
 from observability.settings import settings
 
 from .conftest import FakeSource
@@ -28,10 +28,16 @@ def test_a_slow_request_leaves_time_to_flush_before_cloud_run_kills_the_app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     started: dict[str, Any] = {}
+    flushed: list[int] = []
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: started.update(kwargs))
+    monkeypatch.setattr(main, "flush", flushed.append)
     cli.main(["serve"])
-    flush_seconds = inspect.signature(flush).parameters["timeout_millis"].default / 1000
-    assert (started.get("timeout_graceful_shutdown") or 10) + flush_seconds < 10
+    with TestClient(main.create_app(FakeSource())):
+        assert flushed == []
+    (flush_millis,) = flushed
+    requests_seconds = started["timeout_graceful_shutdown"]
+    assert requests_seconds >= 6, "a page waiting on Google would be cut off as an error"
+    assert requests_seconds + flush_millis / 1000 < 10
 
 
 def test_selfcheck_reads_every_source_and_fails_on_a_refusal(

@@ -75,8 +75,8 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
   run before the app starts.
 - **The `observability` and `appkit` loggers' messages leave Google**, for New
   Relic: never log a visitor's details, or anything read from another app's logs.
-- **Stopping takes up to 8 of Cloud Run's 10 seconds**: 3 for open requests
-  (`cli.py`), then 5 for the flush that ends the lifespan.
+- **Stopping takes up to 9 of Cloud Run's 10 seconds**: 6 for open requests, then
+  3 for the flush that ends the lifespan (both in `telemetry.py`).
 
 ## Commands
 
