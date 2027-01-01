@@ -81,8 +81,7 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
   logger. The rest of `mcp` is left out, as one of its ERROR lines has a session ID
   in its text.
 - **Stopping takes up to 9 of Cloud Run's 10 seconds**: 6 for open requests, then
-  3 for the flush that ends the lifespan (both in `telemetry.py`). appkit's own
-  flush at exit is taken off, as its 5 seconds more would outlast them.
+  3 for the flush that ends the lifespan (both in `telemetry.py`).
 
 ## Commands
 
