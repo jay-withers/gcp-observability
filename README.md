@@ -188,10 +188,10 @@ The app sends its own errors to [Sentry](https://sentry.io) (EU), as the service
 `gcp-observability`. Google's logs are unchanged, and nothing here depends on
 Sentry: without its address (the DSN), or when it is down, the app works as before.
 
-- **Sent:** each crashed page and each line the app logs at ERROR, with the version,
-  environment, logger, the line's fixed text, a crashed page's method and route
-  (`/apps/{repo}`, never the address asked for), and the exception's type and where in
-  the code it happened. At most 20 an hour, and 5 of one kind.
+- **Sent:** each crashed page or `/mcp` tool and each line the app logs at ERROR, with
+  the version, environment, logger, the line's fixed text, a crashed page's method and
+  route (`/apps/{repo}`, never the address asked for), and the exception's type and
+  where in the code it happened. At most 20 an hour, and 5 of one kind.
 - **Not sent:** exception messages, the values put into a log line, query strings,
   headers, bodies, cookies, IP addresses, who signed in, anything the dashboards show
   from other apps' logs, warnings, traces and timings. Demo data, tests and

@@ -66,7 +66,8 @@ def send_errors() -> None:
         cloud="gcp",
         environment=cfg.environment,
         dsn=dsn,
-        loggers=["observability"],
+        # The MCP SDK catches a crashed tool and logs it itself.
+        loggers=["observability", "mcp.server.mcpserver"],
     )
     # The app's lifespan flushes. A second wait at exit would outlast Cloud Run's 10 seconds.
     atexit.unregister(sentry.flush)

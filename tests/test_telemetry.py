@@ -39,7 +39,8 @@ def reset(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Undo what appkit.sentry changes in the process."""
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
-    before = {name: list(logging.getLogger(name).handlers) for name in ("observability", "appkit")}
+    names = ("observability", "appkit", "mcp.server.mcpserver")
+    before = {name: list(logging.getLogger(name).handlers) for name in names}
     yield
     for name, handlers in before.items():
         logging.getLogger(name).handlers = handlers
@@ -170,7 +171,7 @@ def test_pages_work_without_a_usable_sentry_and_the_dsn_is_never_logged(
         raise KeyError("unexpected shape")
 
     def no_version(_name: str, _project: str) -> str:
-        raise NotFound("no version")  # type: ignore[no-untyped-call]
+        raise NotFound("no version")
 
     monkeypatch.setattr(secretmanager, "_access", no_version)
     monkeypatch.setenv("SENTRY_DSN", dsn)
@@ -323,3 +324,62 @@ sentry.flush()
     env = {"GCP_PROJECT": "test-project", "SENTRY_DSN": fake.dsn}
     subprocess.run([sys.executable, "-c", code], env={**os.environ, **env}, check=True)
     assert fake.events() == []
+
+
+def call_tool(client: TestClient, tool: str, **arguments: object) -> httpx2.Response:
+    return client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments},
+        },
+        headers={"Accept": "application/json", "Authorization": "Bearer test-mcp-token"},
+    )
+
+
+def test_a_crashed_mcp_tool_is_one_event_without_its_arguments_or_the_exceptions_text(
+    deployed: FakeSentry, source: FakeSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(lines: list[errors.ErrorLine]) -> None:
+        raise ValueError(f"can't group {lines[0].message}")
+
+    monkeypatch.setenv("MCP_TOKEN", "test-mcp-token")
+    monkeypatch.setattr(errors, "group", broken)
+    telemetry.send_errors()
+    with TestClient(create_app(source), base_url="https://testserver") as client:
+        response = call_tool(client, "errors", scope="health", days=3)
+        assert response.json()["result"]["isError"] is True
+    assert len(deployed.events()) == 1
+    (event,) = deployed.events()
+    assert event["logentry"] == {"message": "Tool %r raised an unexpected exception"}
+    crash = event["exception"]["values"][0]
+    assert crash["type"] == "ValueError"
+    assert crash["stacktrace"]["frames"][-1]["function"].endswith("broken")
+    assert "garmin sync exploded" not in deployed.raw()
+    assert '"health"' not in deployed.raw()
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("errors", {"scope": "health", "days": 99}),
+        ("errors", {"scope": "no-such-app"}),
+        ("no_such_tool", {}),
+    ],
+    ids=["invalid", "unknown app", "unknown tool"],
+)
+def test_what_a_caller_gets_wrong_at_mcp_makes_no_event(
+    deployed: FakeSentry,
+    source: FakeSource,
+    monkeypatch: pytest.MonkeyPatch,
+    tool: str,
+    arguments: dict[str, object],
+) -> None:
+    monkeypatch.setenv("MCP_TOKEN", "test-mcp-token")
+    telemetry.send_errors()
+    with TestClient(create_app(source), base_url="https://testserver") as client:
+        answer = call_tool(client, tool, **arguments).json()
+        assert "error" in answer or answer["result"]["isError"] is True
+    assert deployed.events() == []
