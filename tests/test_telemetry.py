@@ -15,8 +15,9 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from appkit import csrf, sentry, testing
+from appkit import csrf, secretmanager, sentry, testing
 from fastapi.testclient import TestClient
+from google.api_core.exceptions import NotFound
 
 from observability import cli, errors, selfcheck, telemetry
 from observability.api.main import create_app
@@ -51,6 +52,7 @@ def reset(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 def deployed(monkeypatch: pytest.MonkeyPatch, fake: FakeSentry) -> FakeSentry:
     """Settings as on Cloud Run."""
     for name, value in {
+        "K_SERVICE": "observability",
         "GCP_PROJECT": "test-project",
         "ENVIRONMENT": "staging",
         "IMAGE_TAG": "v1.2.3",
@@ -98,9 +100,33 @@ def test_demo_data_sends_nothing_and_leaves_the_secret_unread(
         monkeypatch.setenv(name, value)
     clear_caches()
     reads: list[str] = []
-    monkeypatch.setattr(telemetry, "optional_secret", reads.append)
+    monkeypatch.setattr(
+        secretmanager, "resolve_optional", lambda name, *, project: reads.append(name)
+    )
     telemetry.send_errors()
     assert reads == []
+
+
+def test_off_cloud_run_the_deployed_dsn_is_never_read(
+    deployed: FakeSentry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SENTRY_DSN")
+    monkeypatch.delenv("K_SERVICE")
+    monkeypatch.setattr(secretmanager, "_access", lambda _name, _project: deployed.dsn)
+    telemetry.send_errors()
+    logging.getLogger("observability").error("half-edited")
+    sentry.flush()
+    assert deployed.events() == []
+
+
+def test_off_cloud_run_a_dsn_set_by_hand_sends(
+    deployed: FakeSentry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("K_SERVICE")
+    telemetry.send_errors()
+    logging.getLogger("observability").error("asked for")
+    sentry.flush()
+    assert [event["logentry"]["message"] for event in deployed.events()] == ["asked for"]
 
 
 def test_a_secret_that_cant_be_read_costs_one_warning_naming_only_the_reason(
@@ -109,10 +135,11 @@ def test_a_secret_that_cant_be_read_costs_one_warning_naming_only_the_reason(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    def refuse(_name: str) -> str:
+    def refuse(_name: str, _project: str) -> str:
         raise PermissionError(f"refused {deployed.dsn}")
 
-    monkeypatch.setattr(telemetry, "optional_secret", refuse)
+    monkeypatch.delenv("SENTRY_DSN")
+    monkeypatch.setattr(secretmanager, "_access", refuse)
     telemetry.send_errors()
     assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
         ("WARNING", "Sentry is off: PermissionError")
@@ -142,6 +169,10 @@ def test_pages_work_without_a_usable_sentry_and_the_dsn_is_never_logged(
     def broken(*_args: object) -> None:
         raise KeyError("unexpected shape")
 
+    def no_version(_name: str, _project: str) -> str:
+        raise NotFound("no version")  # type: ignore[no-untyped-call]
+
+    monkeypatch.setattr(secretmanager, "_access", no_version)
     monkeypatch.setenv("SENTRY_DSN", dsn)
     clear_caches()
     source.runs = broken  # type: ignore[method-assign,assignment]
@@ -150,7 +181,7 @@ def test_pages_work_without_a_usable_sentry_and_the_dsn_is_never_logged(
         assert client.get("/ready").status_code == 200
         for path in ("/", "/jobs", "/errors"):
             assert sign_in(client).get(path).status_code == 200
-    about_sentry = [r.getMessage() for r in caplog.records if r.name == "appkit.sentry"]
+    about_sentry = [r.getMessage() for r in caplog.records if "Sentry" in r.getMessage()]
     assert about_sentry == warnings
     assert {r.getMessage() for r in caplog.records if r.levelno > logging.WARNING} == {
         "read failed"

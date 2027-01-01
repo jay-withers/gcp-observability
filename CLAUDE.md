@@ -72,6 +72,8 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
   Never secrets, the passcode or the token.
 - **Only `serving()` turns Sentry on**, and only a server calls it. Don't move
   `telemetry.send_errors` to `create_app` or module level: the tests use both.
+  The stored DSN is read only on Cloud Run, so a local run never reports as the
+  deployed app.
 - **A line at ERROR sends its template to Sentry**, never its arguments or an
   exception's message. So log `"read failed: %s", value`, never an f-string, which
   would send the value too.

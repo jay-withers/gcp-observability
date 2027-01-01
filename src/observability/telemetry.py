@@ -11,9 +11,9 @@ import logging
 import os
 import sys
 
-from appkit import sentry
+from appkit import secretmanager, sentry
 
-from .settings import on_cloud_run, optional_secret, settings
+from .settings import on_cloud_run, settings
 
 # Stopping: how long open requests get, then the flush. Cloud Run allows 10 in all.
 REQUESTS_SECONDS = 6
@@ -53,7 +53,9 @@ def send_errors() -> None:
     if cfg.use_demo:
         return
     try:
-        dsn = optional_secret("SENTRY-DSN") or ""
+        # Elsewhere the stored DSN would report a developer's errors as the deployed app's.
+        project = cfg.gcp_project if on_cloud_run() else ""
+        dsn = secretmanager.resolve_optional("SENTRY-DSN", project=project) or ""
     except Exception as exc:
         # The type alone: a message could quote the DSN.
         logger.warning("Sentry is off: %s", type(exc).__name__)

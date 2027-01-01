@@ -195,7 +195,8 @@ Sentry: without its address (the DSN), or when it is down, the app works as befo
 - **Not sent:** exception messages, the values put into a log line, query strings,
   headers, bodies, cookies, IP addresses, who signed in, anything the dashboards show
   from other apps' logs, warnings, traces and timings. Demo data, tests and
-  `observability selfcheck` send nothing.
+  `observability selfcheck` send nothing. Nor does `make run` on the real project,
+  unless you set `SENTRY_DSN` yourself: the stored one is read only on Cloud Run.
 
 To set it up:
 
@@ -209,12 +210,17 @@ To set it up:
      --project jaywithers-observability-dev --update-env-vars "SENTRY_DSN_CHANGED=$(date +%s)"
    ```
 
-4. Look for a `Sentry is off` warning in the service's logs. There is none when the
-   DSN was read and is well formed, but one that Sentry itself refuses is silent.
+4. Check that a version is stored and `enabled`, since without one the app says nothing:
+
+   ```bash
+   gcloud secrets versions list SENTRY-DSN --project jaywithers-observability-dev
+   ```
+
+   Then look in the service's logs for a `Sentry is off` warning, which means the DSN
+   couldn't be read or is malformed. One that Sentry itself refuses is silent.
 
 To turn it off, disable every `SENTRY-DSN` version and repeat step 3. The app then logs
-one `Sentry is off` warning each time it starts; destroy the versions instead and it
-logs none.
+one `Sentry is off` warning each time it starts.
 
 ## Run it
 
