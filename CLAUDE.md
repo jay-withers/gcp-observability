@@ -11,7 +11,7 @@ traps.
 A dashboard for the Google Cloud apps: FastAPI on one Cloud Run service in
 `jaywithers-observability-dev`, shaped like health. It holds no data of its
 own and writes nothing; the scheduled feed workflows write the log entries it
-reads. Its own traces and logs also go to New Relic.
+reads. Its own errors also go to Sentry.
 
 ## Nothing Azure
 
@@ -21,7 +21,7 @@ workflows and Makefile, and the lock file. The shared
 `terraform-deploy.yml`, `container-apps-deploy.yml` and
 `terraform-unlock.yml` default to Azure, so every call passes `cloud: gcp`.
 appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
-`otel` extras.
+`sentry` extras.
 
 ## Traps
 
@@ -70,11 +70,16 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
   with each line passed through `_sample` (masked, a request as its path, an
   entry with no message as its `_NAMED` fields), and links only to GitHub.
   Never secrets, the passcode or the token.
-- **Only `serving()` sends telemetry**, and only a server calls it. Don't move
-  `telemetry.export` to `create_app` or module level: the tests use both. It must
-  run before the app starts.
-- **The `observability` and `appkit` loggers' messages leave Google**, for New
-  Relic: never log a visitor's details, or anything read from another app's logs.
+- **Only `serving()` turns Sentry on**, and only a server calls it. Don't move
+  `telemetry.send_errors` to `create_app` or module level: the tests use both.
+  The stored DSN is read only on Cloud Run, so a local run never reports as the
+  deployed app.
+- **A line at ERROR sends its template to Sentry**, never its arguments or an
+  exception's message. So log `"read failed: %s", value`, never an f-string, which
+  would send the value too.
+- **A crashed `/mcp` tool reaches Sentry through `mcp.server.mcpserver`**, the SDK's
+  logger. The rest of `mcp` is left out, as one of its ERROR lines has a session ID
+  in its text.
 - **Stopping takes up to 9 of Cloud Run's 10 seconds**: 6 for open requests, then
   3 for the flush that ends the lifespan (both in `telemetry.py`).
 

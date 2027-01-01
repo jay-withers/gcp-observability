@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from appkit import csrf, headers, health
 from appkit.mcp import BearerGate, session_manager
-from appkit.telemetry import flush
+from appkit.sentry import flush
 from fastapi import Depends, FastAPI
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
@@ -83,6 +83,6 @@ app = create_app()
 
 
 def serving() -> FastAPI:
-    """`app`, sending telemetry. Only a server calls this, so importing the module sends none."""
-    telemetry.export(app)
+    """`app`, sending its errors. Only a server calls this, so importing the module sends none."""
+    telemetry.send_errors()
     return app

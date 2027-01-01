@@ -8,9 +8,8 @@ locals {
 
   # IMAGE_TAG is set by `make deploy`: the placeholder has no release tag.
   common_env = {
-    ENVIRONMENT   = var.environment
-    GCP_PROJECT   = var.project_id
-    BASE_URL      = var.base_url
-    OTLP_ENDPOINT = var.otlp_endpoint
+    ENVIRONMENT = var.environment
+    GCP_PROJECT = var.project_id
+    BASE_URL    = var.base_url
   }
 }

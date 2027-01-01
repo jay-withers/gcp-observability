@@ -15,7 +15,6 @@ TERRAFORM = """#!/bin/sh
 case "$*" in
   *" init "*-backend-config=*) touch "$FAKE_STATE/ready" ;;
   *" output -raw base_url"*) [ -z "$FAKE_BASE_URL" ] || exit "$FAKE_BASE_URL"; echo value ;;
-  *" output -raw otlp_endpoint"*) [ -z "$FAKE_OTLP" ] || exit "$FAKE_OTLP"; echo otlp ;;
   *" output "*) [ -f "$FAKE_STATE/ready" ] && [ -z "$FAKE_UNAPPLIED" ] || exit 1; echo value ;;
 esac
 """
@@ -52,7 +51,7 @@ def test_reading_an_output_configures_the_backend_first(
 def test_secrets_prints_a_command_for_each_secret(tmp_path: Path) -> None:
     result = make(tmp_path, "secrets")
     assert result.returncode == 0, result.stderr
-    for name in ("APP-PASSCODE", "MCP-TOKEN", "GOOGLE-SIGN-IN", "OTLP-TOKEN"):
+    for name in ("APP-PASSCODE", "MCP-TOKEN", "GOOGLE-SIGN-IN", "SENTRY-DSN"):
         assert f"gcloud secrets versions add {name} --project value --data-file=-" in result.stdout
 
 
@@ -75,24 +74,7 @@ def test_deploy_sets_what_terraform_leaves_alone(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     # The last line: make echoes the recipe before the stand-in prints what it was given.
     ran = result.stdout.splitlines()[-1]
-    assert ran.endswith(
-        "--update-env-vars IMAGE_TAG=v1.2.3,GCP_PROJECT=value,BASE_URL=value,OTLP_ENDPOINT=otlp"
-    )
-
-
-def test_deploy_passes_on_an_empty_otlp_endpoint_which_turns_telemetry_off(tmp_path: Path) -> None:
-    fake_gcloud(tmp_path)
-    result = make(tmp_path, "deploy", IMAGE_TAG="v1.2.3", FAKE_OTLP="0")
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[-1].endswith(",OTLP_ENDPOINT=")
-
-
-def test_deploy_stops_when_terraform_has_no_otlp_endpoint_output_yet(tmp_path: Path) -> None:
-    fake_gcloud(tmp_path)
-    result = make(tmp_path, "deploy", IMAGE_TAG="v1.2.3", FAKE_OTLP="1")
-    assert result.returncode != 0
-    assert "cd-terraform" in result.stderr
-    assert "ran gcloud" not in result.stdout
+    assert ran.endswith("--update-env-vars IMAGE_TAG=v1.2.3,GCP_PROJECT=value,BASE_URL=value")
 
 
 @pytest.mark.parametrize("status", ["1", "0"], ids=["missing", "empty"])

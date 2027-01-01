@@ -37,10 +37,9 @@ run "the_app_is_told_which_project_to_read_and_its_own_address" {
 
   assert {
     condition = { for e in google_cloud_run_v2_service.this.template[0].containers[0].env : e.name => e.value } == {
-      ENVIRONMENT   = "dev"
-      GCP_PROJECT   = "test-project"
-      BASE_URL      = "https://observability.example.com"
-      OTLP_ENDPOINT = ""
+      ENVIRONMENT = "dev"
+      GCP_PROJECT = "test-project"
+      BASE_URL    = "https://observability.example.com"
     }
     error_message = "without GCP_PROJECT the app would serve demo data, and without BASE_URL hide Google sign-in"
   }
@@ -60,7 +59,7 @@ run "the_base_url_is_an_https_origin" {
   expect_failures = [var.base_url]
 }
 
-run "telemetry_goes_where_the_endpoint_says" {
+run "the_previous_release_can_still_be_deployed" {
   command = plan
 
   variables {
@@ -68,14 +67,8 @@ run "telemetry_goes_where_the_endpoint_says" {
   }
 
   assert {
-    condition = one([
-      for e in google_cloud_run_v2_service.this.template[0].containers[0].env : e.value if e.name == "OTLP_ENDPOINT"
-    ]) == "https://otlp.example.com/otlp"
-    error_message = "the app sends traces and logs to OTLP_ENDPOINT"
-  }
-  assert {
     condition     = output.otlp_endpoint == "https://otlp.example.com/otlp"
-    error_message = "make deploy sets OTLP_ENDPOINT from this output"
+    error_message = "v0.7.0's make deploy reads this output"
   }
 }
 
@@ -105,14 +98,19 @@ run "the_runtime_account_only_reads_its_secrets" {
     error_message = "Google sign-in reads GOOGLE-SIGN-IN"
   }
   assert {
+    condition     = google_secret_manager_secret.sentry_dsn.secret_id == "SENTRY-DSN"
+    error_message = "errors are sent with SENTRY-DSN"
+  }
+  assert {
     condition     = google_secret_manager_secret.otlp_token.secret_id == "OTLP-TOKEN"
-    error_message = "telemetry reads OTLP-TOKEN"
+    error_message = "v0.7.0 reads OTLP-TOKEN"
   }
   assert {
     condition = (
       google_secret_manager_secret_iam_member.runtime.role == "roles/secretmanager.secretAccessor"
       && google_secret_manager_secret_iam_member.mcp_token.role == "roles/secretmanager.secretAccessor"
       && google_secret_manager_secret_iam_member.google_sign_in.role == "roles/secretmanager.secretAccessor"
+      && google_secret_manager_secret_iam_member.sentry_dsn.role == "roles/secretmanager.secretAccessor"
       && google_secret_manager_secret_iam_member.otlp_token.role == "roles/secretmanager.secretAccessor"
     )
     error_message = "the runtime account only reads the secrets"

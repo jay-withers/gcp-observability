@@ -182,44 +182,45 @@ previous version (only a destroyed one stops being billed), repeat step 3, then
 give the connector in claude.ai the new one. To turn `/mcp` off, disable every
 `MCP-TOKEN` version and repeat step 3: it then answers 503.
 
-## Telemetry
+## Errors in Sentry
 
-The app sends its own traces and logs to [New Relic](https://one.eu.newrelic.com)
-(EU), as the service `gcp-observability`. Google's logs are unchanged, and nothing
-here depends on New Relic: without the key, or when New Relic is down, the app
-works as before and at most logs warnings.
+The app sends its own errors to [Sentry](https://sentry.io) (EU), as the service
+`gcp-observability`. Google's logs are unchanged, and nothing here depends on
+Sentry: without its address (the DSN), or when it is down, the app works as before.
 
-- **Sent:** each request's method, route (`/apps/{repo}`, never the address asked
-  for), status, timing and error type; each call to a Google API as its method,
-  host, status and timing; and the app's own log lines with their level, and for
-  an exception its type and stack.
-- **Not sent:** query strings, headers, bodies, cookies, IP addresses, who signed
-  in, the key itself, anything the dashboards show from other apps' logs, and
-  other libraries' log lines. Probes (`/health`, `/ready`) and the Google sign-in
-  callback aren't traced. Demo data, tests and `observability selfcheck` send
-  nothing.
+- **Sent:** each crashed page or `/mcp` tool and each line the app logs at ERROR, with
+  the version, environment, logger, the line's fixed text, a crashed page's method and
+  route (`/apps/{repo}`, never the address asked for), and the exception's type and
+  where in the code it happened. At most 20 an hour, and 5 of one kind.
+- **Not sent:** exception messages, the values put into a log line, query strings,
+  headers, bodies, cookies, IP addresses, who signed in, anything the dashboards show
+  from other apps' logs, warnings, traces and timings. Demo data, tests and
+  `observability selfcheck` send nothing. Nor does `make run` on the real project,
+  unless you set `SENTRY_DSN` yourself: the stored one is read only on Cloud Run.
 
 To set it up:
 
-1. In New Relic, open **API keys** from the user menu, create a key of type
-   **Ingest - License**, and keep it in your password manager.
-2. Store it with the `OTLP-TOKEN` command `make secrets` prints.
-3. Start a new revision, so the service reads it:
+1. In Sentry, open the project's **Settings**, then **Client Keys (DSN)**, and copy the
+   DSN. This repo is public, so never put it in a file here.
+2. Store it with the `SENTRY-DSN` command `make secrets` prints.
+3. Start a new revision, as the app reads it only when it starts:
 
    ```bash
    gcloud run services update observability --region europe-west1 \
-     --project jaywithers-observability-dev --update-env-vars "OTLP_TOKEN_CHANGED=$(date +%s)"
+     --project jaywithers-observability-dev --update-env-vars "SENTRY_DSN_CHANGED=$(date +%s)"
    ```
 
-4. Open a few pages, then look for `gcp-observability` under **APM & Services**.
-   Cloud Run gives an idle instance no CPU, so the last lines can wait until the
-   next request, or until it stops.
+4. Check that a version is stored and `enabled`, since without one the app says nothing:
 
-To turn it off quickly, disable every `OTLP-TOKEN` version and repeat step 3. To
-turn it off for good, or use another OTLP/HTTP receiver, change `otlp_endpoint` in
-`terraform/environments/dev.tfvars` (empty is off), merge, and wait for
-`cd-terraform`. Then run `cd-publish` by hand with the live tag: a Terraform-only
-merge doesn't deploy the app. The key goes in an `api-key` header.
+   ```bash
+   gcloud secrets versions list SENTRY-DSN --project jaywithers-observability-dev
+   ```
+
+   Then look in the service's logs for a `Sentry is off` warning, which means the DSN
+   couldn't be read or is malformed. One that Sentry itself refuses is silent.
+
+To turn it off, disable every `SENTRY-DSN` version and repeat step 3. The app then logs
+one `Sentry is off` warning each time it starts.
 
 ## Run it
 
@@ -253,7 +254,7 @@ repo's `dev` environment variables are
    - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
 3. Set the passcode: run the `APP-PASSCODE` command `make secrets` prints. The
    others are for [Asking Claude](#asking-claude),
-   [signing in with Google](#signing-in) and [telemetry](#telemetry), and can wait.
+   [signing in with Google](#signing-in) and [Sentry](#errors-in-sentry), and can wait.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.
