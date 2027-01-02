@@ -49,6 +49,9 @@ The security and delivery feeds cover `feed_repos` in
 `src/observability/apps.toml`. A page shows only rows from this repo's own
 workflow runs. The budget shown on Costs is the `monthly_budget` setting.
 
+A fourth, `schedule-sentry`, feeds [Sentry](#failed-workflows-and-releases-in-sentry)
+and no page.
+
 **Targets:** availability 99.5% (requests answered without a 5xx) and latency
 95% within 1,000 ms. The latency figures are read from Cloud Monitoring's
 buckets, so they are close, not exact. health's come from its own log-based metric
@@ -221,6 +224,63 @@ To set it up:
 
 To turn it off, disable every `SENTRY-DSN` version and repeat step 3. The app then logs
 one `Sentry is off` warning each time it starts.
+
+## Failed workflows and releases in Sentry
+
+`schedule-sentry` reads GitHub's workflow runs and tells Sentry about two things. It asks
+to run every 30 minutes, but GitHub starts schedules hours late and drops many; the next
+run catches up, up to 48 hours. Nothing notices if the schedule stops altogether. It needs
+no Google sign-in and no GitHub App, as the repos are public.
+
+- **Failures:** each job that failed or timed out in a run on a repo's default branch is
+  one error in the Sentry project `github`, such as "finances: cd-tag failed at Deploy /
+  Test". A job that fails again joins the same issue. A failed deploy is tagged
+  `deployment`, with its `version` where that can be told. Runs on pull requests,
+  cancelled or passing ones, and this workflow's own failures send nothing.
+- **Releases:** each deploy that went live and passed its smoke test is recorded on the
+  app's own Sentry project, as a release such as `finances@v0.47.0` deployed to `dev`, so
+  an error can be traced to the version it began in.
+
+Failures cover every public repo except archived ones, forks and `parked_repos` in
+`src/observability/apps.toml`. Releases cover `release_repos` there. Each run carries on
+from where the last successful one stopped. It sends at most 30 failures: the newest, with
+a notice of how many were left out. A run that is re-run more than 7 days after it was
+first made is missed.
+
+When GitHub or Sentry is down or refuses the token, the run fails and the next one catches
+up, which can send some failures twice. One thing that will never be accepted, such as a
+repo that can't be read, is skipped with a warning. So are the failures left when Sentry
+says to wait more than an hour, as its monthly allowance is spent: they stay on GitHub.
+
+**What leaves GitHub for Sentry:** the names of the repo, workflow, job, step and branch,
+what triggered the run, its title (often a commit's), its outcome, links to it, and the
+last 8,000 characters or so of the failed step's log. All of it is already public, and
+GitHub masks the secrets it knows in logs. Sentry keeps its copy when a log is deleted from
+GitHub, so cleaning up after a leaked secret includes deleting the Sentry event. For a
+release: its version, times and a link.
+
+To set it up:
+
+1. In Sentry, create a project called `github` (platform **Other**) and copy its DSN from
+   **Settings**, then **Client Keys (DSN)**.
+2. Check that the apps' own projects have the slugs `career`, `finances`,
+   `gcp-observability` and `health`.
+3. In the organization's settings, create an **organization token**. It can do only what
+   CI needs (`org:ci`). Sentry shows it once.
+4. Store both on this repo's `dev` environment, before the first run that matters: a run
+   without them succeeds, and the next starts from there. Each command waits for a paste:
+
+   ```bash
+   gh secret set SENTRY_GITHUB_DSN --env dev --repo jay-withers/gcp-observability
+   gh secret set SENTRY_RELEASE_TOKEN --env dev --repo jay-withers/gcp-observability
+   ```
+
+5. Run `schedule-sentry` by hand from the Actions tab. The first run looks back two hours.
+   A warning that GitHub gave no log means its token may not read other repos' logs: the
+   failures still arrive, without them.
+
+To turn off either half, delete its secret: the workflow then says so and skips it. To
+turn off both, disable the workflow in the Actions tab.
 
 ## Run it
 

@@ -1,6 +1,7 @@
 """`python -m observability.feeds <command>`, which the schedule workflows run.
 
-`configured`, `costs`, `vulnerabilities`, `delivery` or `outcome <check>`. Their logs
+`configured`, `costs`, `vulnerabilities`, `delivery`, `outcome <check>`, `failures` or
+`releases`. Their logs
 and summaries are public, so they carry counts and never a finding or an amount.
 """
 
@@ -13,10 +14,13 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from .. import feed
-from . import costs, delivery, vulnerabilities
+from . import costs, delivery, failures, releases, vulnerabilities
 from .github import GitHub
 from .http import FeedError, Fetch, fetch
 from .logs import Writer
+
+# Each one's own step of schedule-sentry, with its own secret.
+SENTRY = {"failures": failures.run, "releases": releases.run}
 
 
 def _append(env: Mapping[str, str], name: str, line: str) -> None:
@@ -72,6 +76,9 @@ def _outcome(check: str, env: Mapping[str, str], writer: Writer) -> None:
 def _run(command: Sequence[str], env: Mapping[str, str], fetch: Fetch) -> None:
     if command[0] == "configured":
         _configured(env)
+        return
+    if command[0] in SENTRY:
+        SENTRY[command[0]](GitHub(fetch, env["GH_TOKEN"]), fetch, env)
         return
     project, token = env["GCP_EVENTS_PROJECT"], env["GOOGLE_ACCESS_TOKEN"]
     writer = Writer(fetch, token, project, env["RUN_URL"])

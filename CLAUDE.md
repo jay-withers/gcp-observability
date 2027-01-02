@@ -11,7 +11,8 @@ traps.
 A dashboard for the Google Cloud apps: FastAPI on one Cloud Run service in
 `jaywithers-observability-dev`, shaped like health. It holds no data of its
 own and writes nothing; the scheduled feed workflows write the log entries it
-reads. Its own errors also go to Sentry.
+reads. Its own errors also go to Sentry, and so do every repo's failed workflow runs and
+the apps' releases, from `schedule-sentry`.
 
 ## Nothing Azure
 
@@ -82,6 +83,21 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
   in its text.
 - **Stopping takes up to 9 of Cloud Run's 10 seconds**: 6 for open requests, then
   3 for the flush that ends the lifespan (both in `telemetry.py`).
+- **`schedule-sentry` finds its starting point in its own past runs**, by the names of its
+  two steps (`STEP` in `failures.py` and `releases.py`) and its file (`runs.WORKFLOW`).
+  Each step has its own, so one failing doesn't make the other repeat itself.
+- **Only a trouble that may pass fails a `schedule-sentry` step.** The next run repeats all
+  that a failed one sent, and Sentry drops repeats only for a while, so anything that will
+  always be refused is a `Refused`: a warning.
+- **GitHub calls a job that ran out of time cancelled**, so its annotations are read to tell.
+- **A run's `name` is its title when the workflow sets a `run-name`**, as cd-publish does.
+  Name a workflow by its file.
+- **Sentry cuts the end off a context over 8,192 bytes**, so a job's log is cut to fit first.
+- **Sentry lists only the last deploy of each release** and adds a repeat as a second one,
+  so deploys are recorded oldest first and skipped when a later one is there.
+- **A release is found by job names** in the shared deploy workflow (`deploy / Deploy /
+  Deploy` and `Test`). Renaming a job there, or the caller's `deploy` job, stops releases
+  without an error.
 
 ## Commands
 

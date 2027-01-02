@@ -30,6 +30,18 @@ def from_this_repo(run_url: str) -> bool:
     return from_run_of_its_repo(REPO, run_url)
 
 
-def covered_repos() -> list[str]:
+def _listed(name: str) -> list[str]:
     data = tomllib.loads((Path(__file__).parent / "apps.toml").read_text())
-    return list(data["feed_repos"])
+    return list(data[name])
+
+
+def covered_repos() -> list[str]:
+    return _listed("feed_repos")
+
+
+def parked_repos() -> list[str]:
+    return _listed("parked_repos")
+
+
+def release_repos() -> list[str]:
+    return _listed("release_repos")
