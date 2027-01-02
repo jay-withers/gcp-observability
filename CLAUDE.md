@@ -93,6 +93,8 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
 - **A run's `name` is its title when the workflow sets a `run-name`**, as cd-publish does.
   Name a workflow by its file.
 - **Sentry cuts the end off a context over 8,192 bytes**, so a job's log is cut to fit first.
+- **Sentry blanks a whole value that contains a word such as "token" or "auth"**, so a log
+  goes as a list of lines and loses only those. The scrubber stays on.
 - **Sentry lists only the last deploy of each release** and adds a repeat as a second one,
   so deploys are recorded oldest first and skipped when a later one is there.
 - **A release is found by job names** in the shared deploy workflow (`deploy / Deploy /
