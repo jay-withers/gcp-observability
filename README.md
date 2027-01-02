@@ -185,9 +185,9 @@ previous version (only a destroyed one stops being billed), repeat step 3, then
 give the connector in claude.ai the new one. To turn `/mcp` off, disable every
 `MCP-TOKEN` version and repeat step 3: it then answers 503.
 
-## Errors in Sentry
+## Errors and slow pages in Sentry
 
-The app sends its own errors to [Sentry](https://sentry.io) (EU), as the service
+The app sends its own errors and page timings to [Sentry](https://sentry.io) (EU), as the service
 `gcp-observability`. Google's logs are unchanged, and nothing here depends on
 Sentry: without its address (the DSN), or when it is down, the app works as before.
 
@@ -195,9 +195,13 @@ Sentry: without its address (the DSN), or when it is down, the app works as befo
   the version, environment, logger, the line's fixed text, a crashed page's method and
   route (`/apps/{repo}`, never the address asked for), and the exception's type and
   where in the code it happened. At most 20 an hour, and 5 of one kind.
+- **Each page's timing:** its method, route, status and how long it took, and the same for
+  each outside call it waited on, by host name only. Not health checks, static files or
+  the sign-in callback. A page that waits for another request's read of the same data is
+  slow with no call shown.
 - **Not sent:** exception messages, the values put into a log line, query strings,
   headers, bodies, cookies, IP addresses, who signed in, anything the dashboards show
-  from other apps' logs, warnings, traces and timings. Demo data, tests and
+  from other apps' logs, and warnings. Demo data, tests and
   `observability selfcheck` send nothing. Nor does `make run` on the real project,
   unless you set `SENTRY_DSN` yourself: the stored one is read only on Cloud Run.
 
@@ -315,7 +319,7 @@ repo's `dev` environment variables are
    - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
 3. Set the passcode: run the `APP-PASSCODE` command `make secrets` prints. The
    others are for [Asking Claude](#asking-claude),
-   [signing in with Google](#signing-in) and [Sentry](#errors-in-sentry), and can wait.
+   [signing in with Google](#signing-in) and [Sentry](#errors-and-slow-pages-in-sentry), and can wait.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.

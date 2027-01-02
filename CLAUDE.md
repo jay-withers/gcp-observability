@@ -11,7 +11,7 @@ traps.
 A dashboard for the Google Cloud apps: FastAPI on one Cloud Run service in
 `jaywithers-observability-dev`, shaped like health. It holds no data of its
 own and writes nothing; the scheduled feed workflows write the log entries it
-reads. Its own errors also go to Sentry, and so do every repo's failed workflow runs and
+reads. Its own errors and page timings also go to Sentry, and so do every repo's failed workflow runs and
 the apps' releases, from `schedule-sentry`.
 
 ## Nothing Azure
