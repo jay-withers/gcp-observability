@@ -12,6 +12,7 @@ from observability.feeds import failures, releases, runs
 from observability.feeds.github import GitHub
 from observability.feeds.http import FeedError
 
+from .fake_actions import a_repo
 from .fake_api import FakeApi
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,25 +22,15 @@ def github(routes: dict[str, Any]) -> GitHub:
     return GitHub(FakeApi(routes), "gh-token")
 
 
-def repo(name: str, **changes: Any) -> dict[str, Any]:
-    return {
-        "name": name,
-        "default_branch": "main",
-        "archived": False,
-        "fork": False,
-        "visibility": "public",
-    } | changes
-
-
 def test_every_public_repo_is_covered_but_the_parked_archived_and_forked() -> None:
     listed = [
-        repo("health"),
-        repo("git-demo", default_branch="trunk"),
-        repo("old", archived=True),
-        repo("copied", fork=True),
-        repo("hidden", visibility="private"),
-        repo("market-agent"),
-        repo("terraform-root-aks"),
+        a_repo("health"),
+        a_repo("git-demo", default_branch="trunk"),
+        a_repo("old", archived=True),
+        a_repo("copied", fork=True),
+        a_repo("hidden", visibility="private"),
+        a_repo("market-agent"),
+        a_repo("terraform-root-aks"),
     ]
     found = runs.repos(github({"/users/jay-withers/repos": listed}))
     assert found == [("health", "main"), ("git-demo", "trunk")]
