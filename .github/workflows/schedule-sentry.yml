@@ -1,0 +1,47 @@
+name: schedule-sentry
+
+# Failed runs on every repo's default branch, and each successful deploy, into Sentry.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Each run starts where the last one stopped, so two at once would send the same things.
+concurrency:
+  group: schedule-sentry
+  cancel-in-progress: false
+
+jobs:
+  sentry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # For its secrets. A deployment each half hour would bury the real ones.
+    environment:
+      name: dev
+      deployment: false
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The next run looks for these two steps by name, to see which of them worked.
+      - name: Send failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENTRY_GITHUB_DSN: ${{ secrets.SENTRY_GITHUB_DSN }}
+        run: python3 -m observability.feeds failures
+
+      - name: Record releases
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENTRY_RELEASE_TOKEN: ${{ secrets.SENTRY_RELEASE_TOKEN }}
+        run: python3 -m observability.feeds releases

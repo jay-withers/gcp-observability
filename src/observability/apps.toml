@@ -1,6 +1,11 @@
 # The repos the security and delivery feeds cover.
 feed_repos = ["finances", "health", "gcp-observability", "gcp-landingzone"]
 
+# Repos whose failed workflow runs aren't sent to Sentry.
+parked_repos = ["market-agent", "terraform-root-aks"]
+# Repos whose deploys are recorded in Sentry, each in the project of the same name.
+release_repos = ["career", "finances", "gcp-observability", "health"]
+
 # The apps the dashboard covers. `repo` is the name a deploy records and the page's address.
 [[app]]
 repo = "health"

@@ -34,11 +34,17 @@ class GitHub:
     def url(self, repo: str, path: str) -> str:
         return f"{API}/repos/{OWNER}/{repo}/{path}"
 
-    def pages(self, url: str, first: Response | None = None) -> list[dict[str, Any]]:
+    def json(self, repo: str, path: str) -> Any:
+        url = self.url(repo, path)
+        return expect(self._get(url), url).json()
+
+    def pages(self, url: str, first: Response | None = None, key: str = "") -> list[dict[str, Any]]:
+        """Every page of a list, which some answers hold under `key`."""
         items: list[dict[str, Any]] = []
         response = first or self._get(url)
         for _ in range(MAX_PAGES):
-            items += expect(response, url).json()
+            page = expect(response, url).json()
+            items += page[key] if key else page
             found = _NEXT.search(response.headers.get("Link") or "")
             if not found:
                 return items
@@ -59,6 +65,9 @@ class GitHub:
         url = self.url(repo, f"contents/{path}")
         response = self._get(url, accept="application/vnd.github.raw+json")
         return None if response.status == 404 else expect(response, url).body.decode()
+
+    def log(self, repo: str, job: int) -> Response:
+        return self._get(self.url(repo, f"actions/jobs/{job}/logs"))
 
     def files(self, repo: str) -> tuple[str, dict[str, str]]:
         """The default branch's commit and the files that may hold a skip, read in memory."""
