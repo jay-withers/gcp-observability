@@ -319,7 +319,7 @@ repo's `dev` environment variables are
    - `roles/run.viewer` on the `apps` folder <!-- docs-check: ignore -->
 3. Set the passcode: run the `APP-PASSCODE` command `make secrets` prints. The
    others are for [Asking Claude](#asking-claude),
-   [signing in with Google](#signing-in) and [Sentry](#errors-in-sentry), and can wait.
+   [signing in with Google](#signing-in) and [Sentry](#errors-and-slow-pages-in-sentry), and can wait.
 4. Once a release has published the image, make the package
    `gcp-observability/observability` **public** (GitHub → Packages → package
    settings): a new one is private, and Cloud Run has no pull secret.
