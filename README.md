@@ -255,7 +255,8 @@ says to wait more than an hour, as its monthly allowance is spent: they stay on 
 **What leaves GitHub for Sentry:** the names of the repo, workflow, job, step and branch,
 what triggered the run, its title (often a commit's), its outcome, links to it, and the
 last 8,000 characters or so of the failed step's log. All of it is already public, and
-GitHub masks the secrets it knows in logs. Sentry keeps its copy when a log is deleted from
+GitHub masks the secrets it knows in logs. Sentry also shows `[Filtered]` for a log line
+that mentions a word such as "token" or "password". Sentry keeps its copy when a log is deleted from
 GitHub, so cleaning up after a leaked secret includes deleting the Sentry event. For a
 release: its version, times and a link.
 

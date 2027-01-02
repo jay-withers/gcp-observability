@@ -135,7 +135,7 @@ def test_an_event_has_the_end_of_the_failed_steps_log() -> None:
     )
     job = a_job("scan", "failure", id=5)
     [event] = sent([a_run()], [job], {"/finances/actions/jobs/5/logs": answer(log)})
-    assert event["contexts"]["log"] == {"text": "Error: it broke \ufffd"}
+    assert event["contexts"]["log"] == {"lines": ["Error: it broke \ufffd"]}
 
 
 @pytest.mark.parametrize("status", [403, 404, 410, 500])
@@ -144,8 +144,8 @@ def test_a_log_github_wont_give_is_said_and_stops_nothing(
 ) -> None:
     jobs = [a_job("scan", "failure", id=5), a_job("lint", "failure", id=6)]
     first, second = sent([a_run()], jobs, {"/jobs/5/logs": refusal(status)})
-    assert first["contexts"]["log"] == {"text": f"GitHub didn't give the log: HTTP {status}."}
-    assert second["contexts"]["log"] == {"text": "it broke"}
+    assert first["contexts"]["log"] == {"lines": [f"GitHub didn't give the log: HTTP {status}."]}
+    assert second["contexts"]["log"] == {"lines": ["it broke"]}
     assert "::warning::GitHub gave no log for 1 failed job(s)." in capsys.readouterr().out
 
 

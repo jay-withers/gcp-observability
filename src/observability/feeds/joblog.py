@@ -34,7 +34,7 @@ def _plain(line: str) -> str:
 
 
 def _size(text: str) -> int:
-    return len(json.dumps(text, ensure_ascii=False).encode())
+    return len(json.dumps(text.split("\n"), ensure_ascii=False).encode())
 
 
 def _end(text: str) -> str:

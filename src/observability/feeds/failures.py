@@ -151,7 +151,8 @@ def _event(github: GitHub, failure: Failure) -> dict[str, Any]:
                 }
             )
         }
-        | ({"log": {"text": _log(github, run.repo, job, step)}} if job else {}),
+        # Sentry blanks a whole value that mentions a token or a password, so each line is its own.
+        | ({"log": {"lines": _log(github, run.repo, job, step).split("\n")}} if job else {}),
     }
 
 
@@ -182,7 +183,8 @@ def run(github: GitHub, fetch: Fetch, env: Mapping[str, str]) -> None:
     unread = 0
     for index, failure in enumerate(found):
         event = _event(github, failure)
-        unread += event["contexts"].get("log", {}).get("text", "").startswith(NO_LOG)
+        lines = event["contexts"].get("log", {}).get("lines", [""])
+        unread += lines[0].startswith(NO_LOG)
         try:
             events.send(event)
         except Limited:
