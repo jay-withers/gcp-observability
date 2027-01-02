@@ -93,6 +93,23 @@ def test_a_crashed_page_is_one_event_with_nothing_from_the_request_or_the_logs_i
     assert [value for value in [*private, *cookies] if value in deployed.raw()] == []
 
 
+def test_a_page_is_timed_by_its_route_with_nothing_from_the_request(
+    deployed: FakeSentry, source: FakeSource
+) -> None:
+    telemetry.send_errors()
+    with TestClient(create_app(source), base_url="https://testserver") as client:
+        sign_in(client).get("/apps/health?q=query-value", headers={"User-Agent": "agent-value"})
+        client.get("/ready")
+        client.get("/static/app.css")
+        cookies = list(client.cookies.values())
+    sent = [timing["transaction"] for timing in deployed.timings()]
+    assert "GET /apps/{repo}" in sent
+    assert [name for name in sent if "ready" in name or "static" in name] == []
+    private = ["query-value", "agent-value", "/apps/health", PASSCODE]
+    assert cookies
+    assert [value for value in [*private, *cookies] if value in deployed.raw()] == []
+
+
 @pytest.mark.parametrize("demo", [{"DEMO": "true"}, {"GCP_PROJECT": ""}], ids=["asked", "default"])
 def test_demo_data_sends_nothing_and_leaves_the_secret_unread(
     deployed: FakeSentry, monkeypatch: pytest.MonkeyPatch, demo: dict[str, str]
