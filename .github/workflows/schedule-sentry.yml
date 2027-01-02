@@ -2,6 +2,7 @@ name: schedule-sentry
 
 # Failed runs on every repo's default branch, and each successful deploy, into Sentry.
 on:
+  # GitHub starts these hours late and drops many. The next run catches up, up to 48 hours.
   schedule:
     - cron: "7,37 * * * *"
   workflow_dispatch:
@@ -25,6 +26,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read # why a job was cancelled
     env:
       PYTHONPATH: src
     steps:
@@ -34,6 +36,7 @@ jobs:
 
       # The next run looks for these two steps by name, to see which of them worked.
       - name: Send failures
+        timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}
           SENTRY_GITHUB_DSN: ${{ secrets.SENTRY_GITHUB_DSN }}
@@ -41,6 +44,7 @@ jobs:
 
       - name: Record releases
         if: ${{ !cancelled() }}
+        timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}
           SENTRY_RELEASE_TOKEN: ${{ secrets.SENTRY_RELEASE_TOKEN }}

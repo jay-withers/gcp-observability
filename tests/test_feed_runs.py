@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,8 @@ def own(id: int, started: str, conclusion: str = "success") -> dict[str, Any]:
         "status": "completed" if conclusion else "in_progress",
         "conclusion": conclusion or None,
         "run_started_at": f"{started}:00Z",
+        "event": "schedule",
+        "head_repository": {"full_name": "jay-withers/gcp-observability"},
     }
 
 
@@ -227,3 +230,48 @@ def test_the_workflow_has_the_steps_that_the_window_looks_for(
     steps = {part.partition("\n")[0]: part for part in text.split("- name: ")[1:]}
     assert f"run: python3 -m observability.feeds {command}\n" in steps[step]
     assert [name for name, part in steps.items() if f"secrets.{secret} " in part] == [step]
+
+
+def test_a_step_that_hangs_leaves_time_for_the_other() -> None:
+    # Out of time as a job, GitHub cancels both.
+    text = (ROOT / ".github" / "workflows" / runs.WORKFLOW).read_text()
+    [job] = re.findall(r"^    timeout-minutes: (\d+)$", text, re.MULTILINE)
+    steps = re.findall(r"^        timeout-minutes: (\d+)$", text, re.MULTILINE)
+    assert len(steps) == 2
+    assert sum(map(int, steps)) < int(job)
+
+
+def test_the_feeds_own_runs_are_left_out() -> None:
+    def found(repo: str) -> list[runs.Run]:
+        own = run(
+            path=".github/workflows/schedule-sentry.yml",
+            head_repository={"full_name": f"jay-withers/{repo}"},
+        )
+        routes = {"/actions/runs?": {"workflow_runs": [own]}}
+        return runs.ended(github(routes), repo, "main", SINCE, UNTIL)
+
+    assert found("gcp-observability") == []
+    assert len(found("health")) == 1
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"event": "pull_request"},
+        {"event": "push"},
+        {"head_repository": {"full_name": "stranger/gcp-observability"}},
+        {"head_repository": None},
+    ],
+)
+def test_only_the_feeds_own_scheduled_or_dispatched_runs_move_its_window(
+    changes: dict[str, Any],
+) -> None:
+    before = [own(99, "2027-01-02T11:37") | changes, own(98, "2027-01-02T11:07")]
+    assert window(*before)[0] == at("2027-01-02T11:05")
+
+
+def test_a_rerun_of_a_run_up_to_a_week_old_is_looked_for() -> None:
+    api = FakeApi({"/actions/runs?": {"workflow_runs": []}})
+    runs.ended(GitHub(api, "gh-token"), "health", "main", SINCE, UNTIL)
+    [(_, url, _)] = api.sent
+    assert "created=%3E%3D2026-12-26T12%3A05%3A00Z" in url

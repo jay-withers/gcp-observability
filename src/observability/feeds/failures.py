@@ -11,15 +11,17 @@ from typing import Any
 from .. import times
 from . import joblog, runs
 from .github import GitHub
-from .http import FeedError, Fetch, Troubles
+from .http import FeedError, Fetch, Refused, Troubles
 from .runs import Run
-from .sentry import Events, Unavailable
+from .sentry import Events, Limited, Unavailable
 
 STEP = "Send failures"
 # The free plan's 5,000 errors a month are shared by every app.
 MOST = 30
 NO_LOG = "GitHub didn't give the log"
 FAILED = {"failure", "timed_out", "startup_failure"}
+# A job that runs out of time is cancelled, with the step it was on.
+STOPPED = FAILED | {"cancelled"}
 
 # The calling job's name, which GitHub lists even when a failed build skips it.
 _DEPLOY = re.compile(r"(^|/ )deploy(-[\w-]+)?( /|$)")
@@ -46,13 +48,36 @@ def _place(job: str) -> str:
     return " / ".join(parts[-3 if standby else -2 :])
 
 
-def _of(github: GitHub, run: Run) -> list[Failure]:
+def _timed_out(
+    github: GitHub, run: Run, jobs: list[dict[str, Any]], troubles: Troubles
+) -> list[dict[str, Any]]:
+    """The jobs of a cancelled run that ran out of time, which GitHub calls cancelled too."""
+    found = []
+    for job in jobs:
+        if job["conclusion"] != "cancelled" or job["run_attempt"] != run.attempt:
+            continue
+        try:
+            notes = github.annotations(run.repo, job["id"])
+        except Refused:
+            troubles.warn_once(
+                "GitHub won't say why some jobs were cancelled, so a timeout may be missed."
+            )
+            continue
+        if any("exceeded the maximum execution time" in note for note in notes):
+            found.append(job | {"conclusion": "timed_out"})
+    return found
+
+
+def _of(github: GitHub, run: Run, troubles: Troubles) -> list[Failure]:
     jobs = runs.jobs(github, run)
     what = f"{run.repo}: {run.workflow}"
-    failed = [job for job in jobs if job["conclusion"] in FAILED]
-    if not failed:
-        said = _verb(run.conclusion) if jobs else "failed to start"
-        return [Failure(run, None, f"{what} {said}", times.stamp(run.ended))]
+    if run.conclusion == "cancelled":
+        failed = _timed_out(github, run, jobs, troubles)
+    else:
+        failed = [job for job in jobs if job["conclusion"] in FAILED]
+        if not failed:
+            said = _verb(run.conclusion) if jobs else "failed to start"
+            return [Failure(run, None, f"{what} {said}", times.stamp(run.ended))]
     # Some repos publish an image or a tag and deploy nothing.
     deploys = run.workflow in (runs.TAG, runs.PUBLISH) and any(
         _DEPLOY.search(job["name"]) for job in jobs
@@ -94,8 +119,8 @@ def _version(github: GitHub, run: Run) -> str:
 
 def _event(github: GitHub, failure: Failure) -> dict[str, Any]:
     run, job = failure.run, failure.job or {}
-    step = next((s for s in job.get("steps", []) if s["conclusion"] in FAILED), None)
-    # Sentry drops an event whose ID it already has.
+    step = next((s for s in job.get("steps", []) if s["conclusion"] in STOPPED), None)
+    # Sentry drops a repeat of an ID, but only for a while.
     same = f"{run.repo}/{run.id}/{run.attempt}/{job.get('id', '')}"
     return {
         "event_id": hashlib.sha256(same.encode()).hexdigest()[:32],
@@ -142,8 +167,8 @@ def run(github: GitHub, fetch: Fetch, env: Mapping[str, str]) -> None:
     for repo, branch in runs.repos(github):
         try:
             for ended in runs.ended(github, repo, branch, since, until):
-                if ended.conclusion in FAILED:
-                    found += _of(github, ended)
+                if ended.conclusion in STOPPED:
+                    found += _of(github, ended, troubles)
         except FeedError as exc:
             troubles.note(exc, repo)
 
@@ -152,11 +177,16 @@ def run(github: GitHub, fetch: Fetch, env: Mapping[str, str]) -> None:
         print(f"::notice::{len(found) - MOST} older failure(s) were left out: {MOST} go a run.")
         found = found[-MOST:]
     unread = 0
-    for failure in found:
+    for index, failure in enumerate(found):
         event = _event(github, failure)
         unread += event["contexts"].get("log", {}).get("text", "").startswith(NO_LOG)
         try:
             events.send(event)
+        except Limited:
+            # Waiting for it could repeat two days of failures every half hour for a month.
+            left = len(found) - index
+            print(f"::warning::Sentry's limit is reached, so {left} failure(s) weren't sent.")
+            break
         except FeedError as exc:
             troubles.note(exc, failure.run.repo)
             if isinstance(exc, Unavailable):

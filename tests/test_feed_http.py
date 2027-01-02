@@ -123,3 +123,19 @@ def test_raw_bytes_go_as_they_are_under_the_scheme_asked_for(
     [request] = sent
     assert request.data == b"a\nb"
     assert request.unredirected_hdrs["Authorization"] == "Sentry sentry_key=k"
+
+
+def test_only_the_end_of_a_long_answer_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[int | None] = []
+
+    class Long(Answer):
+        def read(self, size: int | None = -1) -> bytes:
+            asked.append(size)
+            return super().read(size)
+
+    def open_(_: Any, request: urllib.request.Request, **_kw: Any) -> Answer:
+        return Long(b"0123456789" * 3 + b"the end")
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", open_)
+    assert fetch("GET", "https://example.test/log", token="t", last=10).body == b"789the end"
+    assert set(asked) == {10}

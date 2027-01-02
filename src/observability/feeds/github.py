@@ -11,6 +11,8 @@ from ..deploys import OWNER
 from .http import FeedError, Fetch, Response, expect
 
 API = "https://api.github.com"
+JSON = "application/vnd.github+json"
+LOG_BYTES = 1_000_000
 MAX_PAGES = 200
 # A source that is switched off; any other refusal fails the run.
 _OFF = re.compile(
@@ -28,7 +30,7 @@ class GitHub:
         self._fetch = fetch
         self._token = token
 
-    def _get(self, url: str, accept: str = "application/vnd.github+json") -> Response:
+    def _get(self, url: str, accept: str = JSON) -> Response:
         return self._fetch("GET", url, token=self._token, accept=accept)
 
     def url(self, repo: str, path: str) -> str:
@@ -66,8 +68,15 @@ class GitHub:
         response = self._get(url, accept="application/vnd.github.raw+json")
         return None if response.status == 404 else expect(response, url).body.decode()
 
+    def annotations(self, repo: str, job: int) -> list[str]:
+        """What GitHub says beside a job, which is a check run of the same ID."""
+        url = self.url(repo, f"check-runs/{job}/annotations?per_page=100")
+        return [note["message"] or "" for note in self.pages(url)]
+
     def log(self, repo: str, job: int) -> Response:
-        return self._get(self.url(repo, f"actions/jobs/{job}/logs"))
+        """Its body is only the end of a long log."""
+        url = self.url(repo, f"actions/jobs/{job}/logs")
+        return self._fetch("GET", url, token=self._token, accept=JSON, last=LOG_BYTES)
 
     def files(self, repo: str) -> tuple[str, dict[str, str]]:
         """The default branch's commit and the files that may hold a skip, read in memory."""

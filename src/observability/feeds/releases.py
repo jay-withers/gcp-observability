@@ -9,7 +9,7 @@ from typing import Any
 from .. import feed
 from . import runs
 from .github import GitHub
-from .http import FeedError, Fetch, Troubles
+from .http import FeedError, Fetch, Refused, Troubles
 from .sentry import Releases, Unavailable
 
 STEP = "Record releases"
@@ -33,7 +33,13 @@ def _deployed(jobs: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def _record(
-    github: GitHub, sentry: Releases, repo: str, branch: str, since: datetime, until: datetime
+    github: GitHub,
+    sentry: Releases,
+    troubles: Troubles,
+    repo: str,
+    branch: str,
+    since: datetime,
+    until: datetime,
 ) -> None:
     for ended in sorted(
         runs.ended(github, repo, branch, since, until), key=lambda ended: ended.ended
@@ -53,7 +59,10 @@ def _record(
             "dateStarted": job["started_at"],
             "dateFinished": job["completed_at"],
         }
-        sentry.record(repo, f"{repo}@{version}", deploy)
+        try:
+            sentry.record(repo, f"{repo}@{version}", deploy)
+        except Refused as exc:
+            troubles.note(exc, repo)
 
 
 def run(github: GitHub, fetch: Fetch, env: Mapping[str, str]) -> None:
@@ -68,7 +77,7 @@ def run(github: GitHub, fetch: Fetch, env: Mapping[str, str]) -> None:
         if repo not in covered:
             continue
         try:
-            _record(github, sentry, repo, branch, since, until)
+            _record(github, sentry, troubles, repo, branch, since, until)
         except FeedError as exc:
             troubles.note(exc, repo)
             if isinstance(exc, Unavailable):

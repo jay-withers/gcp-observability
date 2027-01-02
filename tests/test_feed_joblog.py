@@ -49,3 +49,8 @@ def test_a_long_log_keeps_its_end_within_what_sentry_keeps() -> None:
     size = len(json.dumps(text, ensure_ascii=False).encode())
     assert 7_900 < size <= 8_000
     assert joblog.tail(b"x" * 50_000, None).count("x") > 7_900
+
+
+def test_a_step_whose_start_was_cut_off_keeps_its_end() -> None:
+    cut = LOG.encode()[LOG.encode().index(b"not ready") :]
+    assert joblog.tail(cut, STEP).splitlines() == ["Error: Process completed with exit code 2."]

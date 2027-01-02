@@ -13,14 +13,16 @@ from urllib.parse import urlencode
 from .. import feed, times
 from ..deploys import OWNER
 from .github import API, GitHub
-from .http import FeedError
+from .http import Refused
 
 WORKFLOW = "schedule-sentry.yml"
 # cd-tag releases and publishes a merge, and cd-publish does one tag by hand, as its title says.
 TAG, PUBLISH = "cd-tag", "cd-publish"
 _RELEASE = re.compile(r"v\d+(\.\d+){1,2}([.-][\w.-]+)?", re.ASCII)
-# GitHub lists runs by when they were created, so one that took longer than this is missed.
+# The furthest back a run looks when the ones before it failed or never started.
 LOOKBACK = timedelta(hours=48)
+# GitHub lists runs by when they were first created, so a re-run of an older one is missed.
+CREATED = timedelta(days=7)
 FIRST = timedelta(hours=2)
 # GitHub's lists can lag, so what has only just ended is left for the next run.
 SETTLE = timedelta(minutes=2)
@@ -49,6 +51,11 @@ class Run:
     sha: str
     url: str
     ended: datetime
+
+
+def _own(repo: str, run: dict[str, Any]) -> bool:
+    """Whether the run is the repo's, as a fork's branch can have the same name."""
+    return (run["head_repository"] or {}).get("full_name") == f"{OWNER}/{repo}"
 
 
 def repos(github: GitHub) -> list[tuple[str, str]]:
@@ -82,7 +89,13 @@ def window(github: GitHub, run_id: str, step: str) -> tuple[datetime, datetime]:
         "workflow_runs"
     ]
     before = sorted(
-        ((_at(r["run_started_at"]), r) for r in listed if r["status"] == "completed"),
+        (
+            (_at(r["run_started_at"]), r)
+            for r in listed
+            if r["status"] == "completed"
+            and r["event"] in ("schedule", "workflow_dispatch")
+            and _own(feed.REPO, r)
+        ),
         key=lambda pair: pair[0],
         reverse=True,
     )
@@ -134,19 +147,20 @@ def _attempts(
 def ended(github: GitHub, repo: str, branch: str, since: datetime, until: datetime) -> list[Run]:
     """The runs of the repo's own workflows on `branch` that ended in the window."""
     query = urlencode(
-        {"branch": branch, "created": f">={times.stamp(until - LOOKBACK)}", "per_page": 100}
+        {"branch": branch, "created": f">={times.stamp(until - CREATED)}", "per_page": 100}
     )
     listed = github.pages(github.url(repo, f"actions/runs?{query}"), key="workflow_runs")
     if len(listed) >= LISTED:
-        raise FeedError(f"{repo} has more runs than GitHub lists")
+        raise Refused(f"{repo} has more runs than GitHub lists")
     return [
         _run(repo, attempt)
         for latest in listed
         if latest["path"].startswith(".github/workflows/")
         and latest["event"] not in _PROPOSED
+        # GitHub emails its owner about the feed's own failures, which would use up the allowance.
+        and (repo, latest["path"]) != (feed.REPO, f".github/workflows/{WORKFLOW}")
         and latest["head_branch"] == branch
-        # A fork's branch can have the same name.
-        and (latest["head_repository"] or {}).get("full_name") == f"{OWNER}/{repo}"
+        and _own(repo, latest)
         for attempt in _attempts(github, repo, latest, since)
         if attempt["status"] == "completed" and since < _at(attempt["updated_at"]) <= until
     ]

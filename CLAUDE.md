@@ -86,6 +86,10 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
 - **`schedule-sentry` finds its starting point in its own past runs**, by the names of its
   two steps (`STEP` in `failures.py` and `releases.py`) and its file (`runs.WORKFLOW`).
   Each step has its own, so one failing doesn't make the other repeat itself.
+- **Only a trouble that may pass fails a `schedule-sentry` step.** The next run repeats all
+  that a failed one sent, and Sentry drops repeats only for a while, so anything that will
+  always be refused is a `Refused`: a warning.
+- **GitHub calls a job that ran out of time cancelled**, so its annotations are read to tell.
 - **A run's `name` is its title when the workflow sets a `run-name`**, as cd-publish does.
   Name a workflow by its file.
 - **Sentry cuts the end off a context over 8,192 bytes**, so a job's log is cut to fit first.

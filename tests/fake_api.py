@@ -33,6 +33,7 @@ class FakeApi:
         body: Any = None,
         accept: str | None = None,
         scheme: str = "Bearer",
+        last: int = 0,
     ) -> Response:
         self.sent.append((method, url, body))
         self.tokens.add(token)

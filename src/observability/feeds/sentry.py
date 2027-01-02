@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import quote
 
 from .. import times
-from .http import FeedError, Fetch, Response
+from .http import FeedError, Fetch, Refused, Response
 
 RELEASES = "https://de.sentry.io/api/0/organizations/jaywithers/releases/"
 _DSN = re.compile(r"https://(?P<key>\w+)@(?P<host>[\w.-]+)/(?P<project>\d+)")
@@ -19,16 +19,24 @@ class Unavailable(FeedError):
     """Sentry is taking nothing for now, so there is no point in trying the next one."""
 
 
-def _call(fetch: Fetch, method: str, url: str, **options: Any) -> Response:
+class Limited(Unavailable):
+    """The month's allowance may be spent."""
+
+
+def _call(
+    fetch: Fetch, method: str, url: str, refusals: tuple[int, ...], **options: Any
+) -> Response:
+    """`refusals` are the answers that are about this one thing."""
     try:
         response = fetch(method, url, **options)
     except FeedError:
         raise Unavailable("no answer from Sentry") from None
     if response.status in (200, 201, 208):
         return response
-    # Over a limit (429) too: waiting here could take the rest of the month.
-    refused = FeedError if response.status in (400, 404, 413) else Unavailable
-    raise refused(f"HTTP {response.status} from Sentry")
+    if response.status in refusals:
+        raise Refused(f"HTTP {response.status} from Sentry")
+    kind = Limited if response.status == 429 else Unavailable
+    raise kind(f"HTTP {response.status} from Sentry")
 
 
 class Events:
@@ -52,6 +60,7 @@ class Events:
             self._fetch,
             "POST",
             self._url,
+            (400, 413),
             token=f"sentry_version=7, sentry_client=gcp-observability/1, sentry_key={self._key}",
             scheme="Sentry",
             body=envelope.encode(),
@@ -66,7 +75,7 @@ class Releases:
         self._token = token
 
     def _call(self, method: str, url: str, body: dict[str, Any] | None = None) -> Response:
-        return _call(self._fetch, method, url, token=self._token, body=body)
+        return _call(self._fetch, method, url, (400, 404, 413), token=self._token, body=body)
 
     def record(self, project: str, version: str, deploy: dict[str, str]) -> None:
         """Add `deploy` to the project's release, unless it has it. Sentry would add a repeat.

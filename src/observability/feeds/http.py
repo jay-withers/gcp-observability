@@ -17,15 +17,29 @@ class FeedError(Exception):
     """Its message is printed in a public run log: a URL and a status, never a body."""
 
 
+class Refused(FeedError):
+    """One thing that will be refused however often it is asked for."""
+
+
 class Troubles:
-    """Errors met along the way, which fail the run only once it has done the rest."""
+    """Errors met along the way, which fail the run only once it has done the rest.
+
+    A refusal is only a warning: failing would repeat everything else for the sake of it.
+    """
 
     def __init__(self) -> None:
         self._count = 0
+        self._said: set[str] = set()
 
     def note(self, error: FeedError, repo: str) -> None:
-        self._count += 1
-        print(f"::error::{error} ({repo})")
+        refused = isinstance(error, Refused)
+        self._count += not refused
+        print(f"::{'warning' if refused else 'error'}::{error} ({repo})")
+
+    def warn_once(self, text: str) -> None:
+        if text not in self._said:
+            self._said.add(text)
+            print(f"::warning::{text}")
 
     def settle(self) -> None:
         if self._count:
@@ -65,7 +79,15 @@ class Fetch(Protocol):
         body: Any = None,
         accept: str | None = None,
         scheme: str = "Bearer",
+        last: int = 0,
     ) -> Response: ...
+
+
+def _end(response: Any, most: int) -> bytes:
+    kept = b""
+    while chunk := response.read(most):
+        kept = (kept + chunk)[-most:]
+    return kept
 
 
 def fetch(
@@ -76,8 +98,12 @@ def fetch(
     body: Any = None,
     accept: str | None = None,
     scheme: str = "Bearer",
+    last: int = 0,
 ) -> Response:
-    """A `body` of bytes is a Sentry envelope, sent as it is. Any other goes as JSON."""
+    """A `body` of bytes is a Sentry envelope, sent as it is. Any other goes as JSON.
+
+    `last` keeps only that many bytes from the end of the answer.
+    """
     if not url.startswith("https://"):
         raise FeedError("refusing a URL that isn't https")
     raw = body is None or isinstance(body, bytes)
@@ -92,7 +118,8 @@ def fetch(
         request.add_header("Accept", accept)
     try:
         with _opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-            return Response(response.status, dict(response.headers), response.read())
+            content = _end(response, last) if last else response.read()
+            return Response(response.status, dict(response.headers), content)
     except urllib.error.HTTPError as exc:
         with exc:
             return Response(exc.code, dict(exc.headers), exc.read())
@@ -100,7 +127,20 @@ def fetch(
         raise FeedError(f"{type(exc).__name__} from {url.partition('?')[0]}") from None
 
 
+def _later(response: Response) -> bool:
+    """Whether the same call may work another time."""
+    if response.status != 403:
+        return response.status in (401, 429) or response.status >= 500
+    headers = {name.lower(): value for name, value in response.headers.items()}
+    return (
+        "retry-after" in headers
+        or headers.get("x-ratelimit-remaining") == "0"
+        or b"rate limit" in response.body
+    )
+
+
 def expect(response: Response, url: str) -> Response:
     if response.status != 200:
-        raise FeedError(f"HTTP {response.status} from {url.partition('?')[0]}")
+        kind = FeedError if _later(response) else Refused
+        raise kind(f"HTTP {response.status} from {url.partition('?')[0]}")
     return response

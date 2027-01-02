@@ -184,21 +184,24 @@ def test_a_repo_that_cant_be_read_fails_the_run_after_the_others() -> None:
     assert len(record(sentry, code=1)) == 1
 
 
-@pytest.mark.parametrize(("status", "tried"), [(400, 2), (403, 1), (429, 1), (500, 1)])
-def test_sentry_refusing_fails_the_run_and_names_no_secret(
-    status: int, tried: int, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("status", "tried", "code"),
+    # One release it won't take says nothing about the next: health has two, finances one.
+    [(400, 3, 0), (404, 3, 0), (413, 3, 0), (403, 1, 1), (429, 1, 1), (500, 1, 1)],
+)
+def test_only_sentry_taking_nothing_fails_the_run(
+    status: int, tried: int, code: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Each app is a project of its own, so one it won't take says nothing about the next.
     more = {
         "/health/actions/runs?": {"workflow_runs": [a_run("health"), a_run("health", 8)]},
         "/health/tags": [{"name": "v2.0.0", "commit": {"sha": "abc"}}],
     }
     sentry = Sentry(actions([MERGED], JOBS, **more))
     sentry.refuses = refusal(status)
-    record(sentry, code=1)
+    record(sentry, code=code)
     assert len([url for _, url, _ in sentry.sent if url.startswith(ORG)]) == tried
     said = "".join(capsys.readouterr())
-    assert f"::error::HTTP {status} from Sentry" in said
+    assert f"::{'error' if code else 'warning'}::HTTP {status} from Sentry" in said
     assert not any(secret in said for secret in (TOKEN, "gh-token"))
 
 

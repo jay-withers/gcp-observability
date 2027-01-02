@@ -225,15 +225,57 @@ def test_a_repo_that_cant_be_read_fails_the_run_after_the_others(
 TWO = [a_job("scan", "failure", id=5), a_job("lint", "failure", id=6)]
 
 
-@pytest.mark.parametrize(("status", "tried"), [(400, 2), (401, 1), (403, 1), (429, 1), (503, 1)])
-def test_sentry_refusing_fails_the_run_and_names_no_secret(
-    status: int, tried: int, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("status", [401, 403, 404, 503])
+def test_sentry_taking_nothing_fails_the_run_and_names_no_secret(
+    status: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Only a refusal of the event itself leaves any point in trying the next.
-    assert len(sent([a_run()], TWO, {"/envelope/": refusal(status)}, code=1)) == tried
+    assert len(sent([a_run()], TWO, {"/envelope/": refusal(status)}, code=1)) == 1
     said = "".join(capsys.readouterr())
     assert f"::error::HTTP {status} from Sentry" in said
     assert not any(secret in said for secret in (KEY, "ingest.example", "gh-token"))
+
+
+@pytest.mark.parametrize("status", [400, 413])
+def test_an_event_sentry_wont_take_is_skipped_as_it_never_will(
+    status: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert len(sent([a_run()], TWO, {"/envelope/": refusal(status)})) == 2
+    assert capsys.readouterr().out.count(f"::warning::HTTP {status} from Sentry") == 2
+
+
+def test_an_allowance_that_has_run_out_isnt_waited_for(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert len(sent([a_run()], TWO, {"/envelope/": refusal(429)})) == 1
+    assert "::warning::Sentry's limit is reached, so 2 failure(s) weren't sent." in (
+        capsys.readouterr().out
+    )
+
+
+def limited(status: int, **headers: str) -> Any:
+    return answer({"message": "no"}, status, **headers)
+
+
+@pytest.mark.parametrize(
+    ("response", "code"),
+    [
+        (limited(403), 0),
+        (limited(404), 0),
+        (limited(401), 1),
+        (limited(429), 1),
+        (limited(403, **{"X-RateLimit-Remaining": "0"}), 1),
+        (limited(403, **{"retry-after": "60"}), 1),
+        (answer({"message": "You have exceeded a secondary rate limit."}, 403), 1),
+    ],
+)
+def test_only_a_repo_that_may_be_readable_later_fails_the_run(
+    response: Any, code: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job = a_job("scan", "failure")
+    [event] = sent([a_run()], [job], {"/health/actions/runs?": response}, code=code)
+    assert event["tags"]["repo"] == "finances"
+    said = f"::{'error' if code else 'warning'}::HTTP {response.status} from https://api.github.com"
+    assert said in capsys.readouterr().out
 
 
 def test_sentry_being_down_fails_the_run_and_names_no_secret(
@@ -265,3 +307,56 @@ def test_no_dsn_is_a_notice_and_reads_nothing(capsys: pytest.CaptureFixture[str]
     assert main(["failures"], ENV | {"SENTRY_GITHUB_DSN": ""}, api) == 0
     assert "::notice::SENTRY_GITHUB_DSN is not set" in capsys.readouterr().out
     assert api.sent == []
+
+
+TIMEOUT = "The job has exceeded the maximum execution time of 15m0s"
+
+
+def cancelled(routes: dict[str, Any], code: int = 0) -> list[dict[str, Any]]:
+    jobs = [TAGGED, a_job("scan", "cancelled", step="Scan it", id=5)]
+    return sent([a_run(conclusion="cancelled")], jobs, routes, code)
+
+
+def test_a_job_github_cancelled_for_taking_too_long_is_a_failure() -> None:
+    notes = [{"message": "The operation was canceled."}, {"message": TIMEOUT}]
+    [event] = cancelled({"/finances/check-runs/5/annotations": notes})
+    assert event["logentry"] == {"formatted": "finances: cd-tag timed out at scan"}
+    assert event["tags"]["step"] == "Scan it"
+    assert event["contexts"]["run"]["conclusion"] == "timed_out"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "The run was canceled by @someone.",
+        "The operation was canceled.",
+        "Canceling since a higher priority waiting request for cd-tag exists",
+    ],
+)
+def test_a_job_cancelled_for_another_reason_sends_nothing(message: str) -> None:
+    assert cancelled({"/check-runs/": [{"message": message}]}) == []
+
+
+def test_not_being_told_why_a_job_was_cancelled_is_one_warning(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    jobs = [a_job("scan", "cancelled", id=5), a_job("lint", "cancelled", id=6)]
+    assert sent([a_run(conclusion="cancelled")], jobs, {"/check-runs/": refusal(403)}) == []
+    said = capsys.readouterr().out
+    assert said.count("::warning::GitHub won't say why") == 1
+    # A passing trouble is looked at again.
+    assert cancelled({"/check-runs/": refusal(502)}, code=1) == []
+
+
+def test_only_the_last_of_a_log_is_read() -> None:
+    asked: list[int] = []
+
+    class Api(FakeApi):
+        def __call__(self, method: str, url: str, **options: Any) -> Any:
+            if url.endswith("/logs"):
+                asked.append(options.get("last", 0))
+            return super().__call__(method, url, **options)
+
+    api = Api({"/envelope/": {}} | actions([a_run()], [a_job("scan", "failure")]))
+    assert main(["failures"], ENV, api) == 0
+    assert asked == [1_000_000]
