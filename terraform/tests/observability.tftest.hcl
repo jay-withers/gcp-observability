@@ -59,29 +59,6 @@ run "the_base_url_is_an_https_origin" {
   expect_failures = [var.base_url]
 }
 
-run "the_previous_release_can_still_be_deployed" {
-  command = plan
-
-  variables {
-    otlp_endpoint = "https://otlp.example.com/otlp"
-  }
-
-  assert {
-    condition     = output.otlp_endpoint == "https://otlp.example.com/otlp"
-    error_message = "v0.7.0's make deploy reads this output"
-  }
-}
-
-run "the_key_is_never_sent_in_the_clear" {
-  command = plan
-
-  variables {
-    otlp_endpoint = "http://otlp.example.com"
-  }
-
-  expect_failures = [var.otlp_endpoint]
-}
-
 run "the_runtime_account_only_reads_its_secrets" {
   command = plan
 
@@ -102,16 +79,11 @@ run "the_runtime_account_only_reads_its_secrets" {
     error_message = "errors are sent with SENTRY-DSN"
   }
   assert {
-    condition     = google_secret_manager_secret.otlp_token.secret_id == "OTLP-TOKEN"
-    error_message = "v0.7.0 reads OTLP-TOKEN"
-  }
-  assert {
     condition = (
       google_secret_manager_secret_iam_member.runtime.role == "roles/secretmanager.secretAccessor"
       && google_secret_manager_secret_iam_member.mcp_token.role == "roles/secretmanager.secretAccessor"
       && google_secret_manager_secret_iam_member.google_sign_in.role == "roles/secretmanager.secretAccessor"
       && google_secret_manager_secret_iam_member.sentry_dsn.role == "roles/secretmanager.secretAccessor"
-      && google_secret_manager_secret_iam_member.otlp_token.role == "roles/secretmanager.secretAccessor"
     )
     error_message = "the runtime account only reads the secrets"
   }

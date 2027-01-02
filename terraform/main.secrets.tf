@@ -75,23 +75,3 @@ resource "google_secret_manager_secret_iam_member" "sentry_dsn" {
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.runtime.member
 }
-
-# Unused. Goes, with the `otlp_endpoint` variable and output, once v0.7.0 is no longer a
-# rollback target.
-resource "google_secret_manager_secret" "otlp_token" {
-  secret_id = "OTLP-TOKEN"
-
-  replication {
-    user_managed {
-      replicas {
-        location = var.region
-      }
-    }
-  }
-}
-
-resource "google_secret_manager_secret_iam_member" "otlp_token" {
-  secret_id = google_secret_manager_secret.otlp_token.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.runtime.member
-}
