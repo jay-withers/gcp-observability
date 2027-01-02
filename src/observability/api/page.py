@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +32,9 @@ ERROR_DAYS = 7
 FEED_DAYS = 7
 FEED_STALE = timedelta(hours=36)
 
+# Under the 10 connections a session keeps to each host.
+AT_ONCE = 8
+
 templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
 
 
@@ -40,50 +46,69 @@ def stacked(days: list[date], series: list[tuple[str, str, list[int]]]) -> dict[
     }
 
 
-def _read[T](read: Callable[..., T], *args: Any) -> T | None:
-    """None when the read failed, whatever the reason: one section, never a 500."""
-    try:
-        return read(*args)
-    except Refused as exc:
-        logger.warning("read refused: %s", exc)
-    except Exception:
-        logger.exception("read failed")
-    return None
-
-
 class Reads:
     """A page's or a tool's reads, all as of the same moment."""
 
     def __init__(self, source: Source) -> None:
         self.source = source
+        self._done: dict[tuple[Any, ...], Any] = {}
         # Whole five minutes, so a read's arguments hold still long enough to be reused.
         now = datetime.now(UTC)
         self.now = now
         self._floor = now.replace(minute=now.minute - now.minute % 5, second=0, microsecond=0)
         self.days = [now.date() - timedelta(days=n) for n in range(slo.WINDOW_DAYS - 1, -1, -1)]
 
+    def ahead(self, *calls: Callable[[], object]) -> None:
+        """Make these reads at once. The same ones made later then take no time."""
+        with ThreadPoolExecutor(AT_ONCE, "ahead") as pool:
+            for call in calls:
+                # Its own copy of the context, which ties each read to the page being timed.
+                pool.submit(copy_context().run, call)
+
+    def summaries_ahead(self, of: tuple[App, ...], *calls: Callable[[], object]) -> None:
+        """What `routes.summary` reads for each app, and `calls`, at once."""
+        reads = (self.runs, self.errors, self.figures)
+        self.ahead(self.deploys, *calls, *(partial(read, app) for read in reads for app in of))
+
+    def _read[T](self, read: Callable[..., T], *args: Any) -> T | None:
+        """None when the read failed, whatever the reason: one section, never a 500."""
+        key = (read.__name__, *args)
+        if key not in self._done:
+            self._done[key] = self._attempt(read, *args)
+        done: T | None = self._done[key]
+        return done
+
+    def _attempt[T](self, read: Callable[..., T], *args: Any) -> T | None:
+        try:
+            return read(*args)
+        except Refused as exc:
+            logger.warning("read refused: %s", exc)
+        except Exception:
+            logger.exception("read failed")
+        return None
+
     def deploys(self) -> tuple[list[Deploy] | None, bool]:
         """The believable rows, and whether older ones went unread."""
-        log = _read(self.source.deploys, self._floor - timedelta(days=HISTORY_DAYS))
+        log = self._read(self.source.deploys, self._floor - timedelta(days=HISTORY_DAYS))
         return (None, False) if log is None else (deploys.trusted(log.rows), log.truncated)
 
     def revisions(self, app: App) -> Any:
-        return _read(self.source.revisions, app)
+        return self._read(self.source.revisions, app)
 
     def runs(self, app: App) -> list[Run] | None:
-        runs = _read(self.source.runs, app)
+        runs = self._read(self.source.runs, app)
         since = self._floor - timedelta(days=HISTORY_DAYS)
         return None if runs is None else [r for r in runs if r.created >= since]
 
     def errors(self, app: App | None = None) -> dict[str, Any] | None:
         since = self._floor - timedelta(days=ERROR_DAYS)
-        return self._grouped(_read(self.source.errors, since, app.project if app else None))
+        return self._grouped(self._read(self.source.errors, since, app.project if app else None))
 
     def platform_errors(self) -> dict[str, Any] | None:
         """The lines of every project that is no app's."""
         since = self._floor - timedelta(days=ERROR_DAYS)
         projects = tuple(a.project for a in apps())
-        return self._grouped(_read(self.source.errors_outside, since, projects))
+        return self._grouped(self._read(self.source.errors_outside, since, projects))
 
     def _grouped(self, log: ErrorLog | None) -> dict[str, Any] | None:
         if log is None:
@@ -91,7 +116,7 @@ class Reads:
         return {"lines": log.lines, "groups": errors.group(log.lines), "truncated": log.truncated}
 
     def feed(self, name: str) -> FeedRun | None:
-        return _read(self.source.feed, name, self._floor - timedelta(days=FEED_DAYS))
+        return self._read(self.source.feed, name, self._floor - timedelta(days=FEED_DAYS))
 
     def stale(self, run: FeedRun | None) -> bool:
         return run is not None and run.when is not None and self.now - run.when > FEED_STALE
@@ -128,12 +153,12 @@ class Reads:
         return {"run": run, "repos": repos, "stale": self.stale(run)}
 
     def feed_checks(self) -> list[checks.Check] | None:
-        log = _read(self.source.ops, self._floor - timedelta(days=FEED_DAYS))
+        log = self._read(self.source.ops, self._floor - timedelta(days=FEED_DAYS))
         return None if log is None else checks.current(log.rows, self.now, log.truncated)
 
     def figures(self, app: App) -> slo.Figures | None:
         start = datetime.combine(self.days[0], datetime.min.time(), UTC)
-        traffic = _read(self.source.requests, app, start)
+        traffic = self._read(self.source.requests, app, start)
         return None if traffic is None else slo.measure(traffic, self.days)
 
 

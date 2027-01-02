@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from datetime import date, timedelta
+from functools import partial
 from typing import Any
 
 from appkit import csrf
@@ -216,6 +217,10 @@ def google_callback(request: Request) -> Any:
 @router.get("/", response_class=HTMLResponse)
 def overview(request: Request) -> Any:
     page = Page(request)
+    feeds = (feed.COSTS, feed.VULNERABILITIES, feed.DELIVERY)
+    page.summaries_ahead(
+        apps(), page.errors, page.feed_checks, *(partial(page.feed, name) for name in feeds)
+    )
     rows, cut = page.deploys()
     log = page.errors()
     tiles = [summary(page, app, rows) for app in apps()]
@@ -254,6 +259,7 @@ def app_page(request: Request, repo: str) -> Any:
     if (app := _find(repo)) is None:
         return _not_found(request)
     page = Page(request)
+    page.summaries_ahead((app,), partial(page.feed, feed.COSTS))
     rows, cut = page.deploys()
     t = summary(page, app, rows)
     return page.render("app.html", app=app, t=t, cut=cut, spend=app_spend(page, app))

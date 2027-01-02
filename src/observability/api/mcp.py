@@ -162,6 +162,7 @@ def tools(source: Source) -> tuple[Callable[..., str], ...]:
         the two SLOs. The other tools give each in full.
         """
         reads = Reads(source)
+        reads.summaries_ahead(apps())
         rows, cut = reads.deploys()
         unread = [] if rows is not None else ["deploy events"]
         tiles = [summary(reads, app, rows) for app in apps()]

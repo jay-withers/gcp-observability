@@ -35,6 +35,9 @@ appkit has no base dependencies; take only its `web`, `gcp`, `mcp` and
   (`CACHE_TTL_SECONDS`, a failure for 30s at most), the public `/ready`
   included, and callers arriving together share one. A new read goes through
   `Cached`, and its arguments must hold still between page loads.
+- **The overviews make their reads at once** (`Reads.ahead`), then pick each up as they
+  render. A new read on one goes in its `summaries_ahead` call, or the page waits for it
+  alone; `tests/test_ahead.py` fails if one is missing.
 - **`entries.list` can return an empty page with a next page token.** Follow it.
 - **A read may fail on any page**: routes call sources through `_read`, which
   gives `None`, and templates then say "Couldn't read". `None` is never shown
