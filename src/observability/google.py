@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -32,9 +33,18 @@ MAX_LIST_PAGES = 60
 _QUERY = re.compile(r"""\?[\w.~%+&;\[\]-]+=(?:(?:[^\s"'<>\\]|\\(?!["']))*[^\s"'<>\\)\].,:;])?""")
 
 
-@cache
+_opening = threading.Lock()
+
+
 def authorised_session() -> Any:
     """A session carrying Application Default Credentials."""
+    # `cache` alone lets reads that start together each open one.
+    with _opening:
+        return _open_session()
+
+
+@cache
+def _open_session() -> Any:
     import google.auth
     from google.auth.transport.requests import AuthorizedSession
 

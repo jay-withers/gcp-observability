@@ -6,10 +6,14 @@ import logging
 import threading
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
+import google.auth
 import pytest
 from fastapi.testclient import TestClient
+from google.auth.credentials import AnonymousCredentials
 
+from observability import google as google_source
 from observability.api.main import create_app
 
 from .conftest import FakeSource, sign_in
@@ -79,3 +83,19 @@ def test_a_failed_read_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
         visit(source, "/")
     said = Counter(r.getMessage() for r in caplog.records if "read" in r.getMessage())
     assert said == {"read refused: 403 from deploys": 1, "read refused: 403 from feed:costs": 1}
+
+
+def test_reads_at_once_open_one_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[int] = []
+
+    def default(scopes: list[str]) -> tuple[object, str]:
+        opened.append(1)
+        time.sleep(0.05)
+        return AnonymousCredentials(), ""
+
+    monkeypatch.setattr(google.auth, "default", default)
+    google_source._open_session.cache_clear()
+    with ThreadPoolExecutor(8) as pool:
+        sessions = set(pool.map(lambda _: id(google_source.authorised_session()), range(8)))
+    google_source._open_session.cache_clear()
+    assert len(opened) == len(sessions) == 1
