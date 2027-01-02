@@ -210,3 +210,10 @@ def test_no_token_is_a_notice_and_reads_nothing(capsys: pytest.CaptureFixture[st
     assert main(["releases"], ENV, api) == 0
     assert "::notice::SENTRY_RELEASE_TOKEN is not set" in capsys.readouterr().out
     assert api.sent == []
+
+
+def test_a_run_github_refuses_doesnt_hide_the_next(capsys: pytest.CaptureFixture[str]) -> None:
+    gone = {"/finances/actions/runs/8/attempts/1/jobs": refusal(404)}
+    older = a_run(id=8, conclusion="success", updated_at="2027-01-02T11:40:00Z")
+    assert len(record(Sentry(actions([MERGED, older], JOBS, **gone)))) == 1
+    assert "::warning::HTTP 404" in capsys.readouterr().out

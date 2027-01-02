@@ -246,10 +246,17 @@ def test_an_event_sentry_wont_take_is_skipped_as_it_never_will(
 def test_an_allowance_that_has_run_out_isnt_waited_for(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert len(sent([a_run()], TWO, {"/envelope/": refusal(429)})) == 1
+    spent = answer({}, 429, **{"Retry-After": "86400"})
+    assert len(sent([a_run()], TWO, {"/envelope/": spent})) == 1
     assert "::warning::Sentry's limit is reached, so 2 failure(s) weren't sent." in (
         capsys.readouterr().out
     )
+
+
+@pytest.mark.parametrize("headers", [{}, {"retry-after": "60"}, {"Retry-After": "3600"}])
+def test_a_short_limit_is_left_for_the_next_run(headers: dict[str, str]) -> None:
+    brief = answer({}, 429, **headers)
+    assert len(sent([a_run()], TWO, {"/envelope/": brief}, code=1)) == 1
 
 
 def limited(status: int, **headers: str) -> Any:
@@ -360,3 +367,17 @@ def test_only_the_last_of_a_log_is_read() -> None:
     api = Api({"/envelope/": {}} | actions([a_run()], [a_job("scan", "failure")]))
     assert main(["failures"], ENV, api) == 0
     assert asked == [1_000_000]
+
+
+def test_a_run_github_refuses_doesnt_hide_the_next(capsys: pytest.CaptureFixture[str]) -> None:
+    gone = {"/finances/actions/runs/8/attempts/1/jobs": refusal(404)}
+    [event] = sent([a_run(id=8), a_run()], [a_job("scan", "failure")], gone)
+    assert event["contexts"]["run"]["url"].endswith("/runs/7/attempts/1")
+    assert "::warning::HTTP 404" in capsys.readouterr().out
+
+
+def test_a_timeout_beside_a_failure_is_sent_too() -> None:
+    jobs = [a_job("scan", "cancelled", id=5), a_job("lint", "failure", id=6)]
+    notes = {"/check-runs/5/annotations": [{"message": TIMEOUT}]}
+    said = {event["logentry"]["formatted"] for event in sent([a_run()], jobs, notes)}
+    assert said == {"finances: cd-tag timed out at scan", "finances: cd-tag failed at lint"}

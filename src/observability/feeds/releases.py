@@ -32,6 +32,23 @@ def _deployed(jobs: list[dict[str, Any]]) -> dict[str, Any] | None:
     return job if went_live and stayed else None
 
 
+def _record_one(github: GitHub, sentry: Releases, repo: str, ended: runs.Run) -> None:
+    job = _deployed(runs.jobs(github, ended))
+    if not job:
+        return
+    version = runs.version(github, ended)
+    if not version:
+        print(f"::warning::A deploy of {repo} has no release tag, so it isn't recorded.")
+        return
+    deploy = {
+        "environment": ENVIRONMENT,
+        "url": ended.url,
+        "dateStarted": job["started_at"],
+        "dateFinished": job["completed_at"],
+    }
+    sentry.record(repo, f"{repo}@{version}", deploy)
+
+
 def _record(
     github: GitHub,
     sentry: Releases,
@@ -46,21 +63,8 @@ def _record(
     ):
         if ended.workflow not in (runs.TAG, runs.PUBLISH):
             continue
-        job = _deployed(runs.jobs(github, ended))
-        if not job:
-            continue
-        version = runs.version(github, ended)
-        if not version:
-            print(f"::warning::A deploy of {repo} has no release tag, so it isn't recorded.")
-            continue
-        deploy = {
-            "environment": ENVIRONMENT,
-            "url": ended.url,
-            "dateStarted": job["started_at"],
-            "dateFinished": job["completed_at"],
-        }
         try:
-            sentry.record(repo, f"{repo}@{version}", deploy)
+            _record_one(github, sentry, repo, ended)
         except Refused as exc:
             troubles.note(exc, repo)
 

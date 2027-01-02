@@ -12,6 +12,7 @@ from .. import times
 from .http import FeedError, Fetch, Refused, Response
 
 RELEASES = "https://de.sentry.io/api/0/organizations/jaywithers/releases/"
+SHORT_SECONDS = 3600
 _DSN = re.compile(r"https://(?P<key>\w+)@(?P<host>[\w.-]+)/(?P<project>\d+)")
 
 
@@ -20,7 +21,13 @@ class Unavailable(FeedError):
 
 
 class Limited(Unavailable):
-    """The month's allowance may be spent."""
+    """Over a limit that will outlast the next few runs, such as the month's allowance."""
+
+
+def _long(response: Response) -> bool:
+    headers = {name.lower(): value for name, value in response.headers.items()}
+    wait = headers.get("retry-after", "")
+    return wait.isdecimal() and int(wait) > SHORT_SECONDS
 
 
 def _call(
@@ -35,7 +42,7 @@ def _call(
         return response
     if response.status in refusals:
         raise Refused(f"HTTP {response.status} from Sentry")
-    kind = Limited if response.status == 429 else Unavailable
+    kind = Limited if response.status == 429 and _long(response) else Unavailable
     raise kind(f"HTTP {response.status} from Sentry")
 
 

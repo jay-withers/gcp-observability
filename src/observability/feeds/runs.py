@@ -140,7 +140,11 @@ def _attempts(
     for number in range(latest["run_attempt"] - 1, 0, -1):
         if _at(attempt["run_started_at"]) <= since:
             return
-        attempt = github.json(repo, f"actions/runs/{latest['id']}/attempts/{number}")
+        try:
+            attempt = github.json(repo, f"actions/runs/{latest['id']}/attempts/{number}")
+        except Refused as exc:
+            print(f"::warning::{exc}")
+            return
         yield attempt
 
 

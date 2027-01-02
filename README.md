@@ -249,8 +249,8 @@ first made is missed.
 
 When GitHub or Sentry is down or refuses the token, the run fails and the next one catches
 up, which can send some failures twice. One thing that will never be accepted, such as a
-repo that can't be read, is skipped with a warning. So are the failures left when Sentry's
-monthly allowance runs out: they stay on GitHub.
+repo that can't be read, is skipped with a warning. So are the failures left when Sentry
+says to wait more than an hour, as its monthly allowance is spent: they stay on GitHub.
 
 **What leaves GitHub for Sentry:** the names of the repo, workflow, job, step and branch,
 what triggered the run, its title (often a commit's), its outcome, links to it, and the

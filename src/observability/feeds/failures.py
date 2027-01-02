@@ -51,7 +51,7 @@ def _place(job: str) -> str:
 def _timed_out(
     github: GitHub, run: Run, jobs: list[dict[str, Any]], troubles: Troubles
 ) -> list[dict[str, Any]]:
-    """The jobs of a cancelled run that ran out of time, which GitHub calls cancelled too."""
+    """The jobs that ran out of time, which GitHub calls cancelled."""
     found = []
     for job in jobs:
         if job["conclusion"] != "cancelled" or job["run_attempt"] != run.attempt:
@@ -71,10 +71,9 @@ def _timed_out(
 def _of(github: GitHub, run: Run, troubles: Troubles) -> list[Failure]:
     jobs = runs.jobs(github, run)
     what = f"{run.repo}: {run.workflow}"
-    if run.conclusion == "cancelled":
-        failed = _timed_out(github, run, jobs, troubles)
-    else:
-        failed = [job for job in jobs if job["conclusion"] in FAILED]
+    failed = _timed_out(github, run, jobs, troubles)
+    if run.conclusion != "cancelled":
+        failed += [job for job in jobs if job["conclusion"] in FAILED]
         if not failed:
             said = _verb(run.conclusion) if jobs else "failed to start"
             return [Failure(run, None, f"{what} {said}", times.stamp(run.ended))]
@@ -167,8 +166,12 @@ def run(github: GitHub, fetch: Fetch, env: Mapping[str, str]) -> None:
     for repo, branch in runs.repos(github):
         try:
             for ended in runs.ended(github, repo, branch, since, until):
-                if ended.conclusion in STOPPED:
+                if ended.conclusion not in STOPPED:
+                    continue
+                try:
                     found += _of(github, ended, troubles)
+                except Refused as exc:
+                    troubles.note(exc, repo)
         except FeedError as exc:
             troubles.note(exc, repo)
 

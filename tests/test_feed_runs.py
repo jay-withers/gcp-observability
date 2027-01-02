@@ -14,7 +14,7 @@ from observability.feeds.github import GitHub
 from observability.feeds.http import FeedError
 
 from .fake_actions import a_repo
-from .fake_api import FakeApi
+from .fake_api import FakeApi, answer
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -275,3 +275,12 @@ def test_a_rerun_of_a_run_up_to_a_week_old_is_looked_for() -> None:
     runs.ended(GitHub(api, "gh-token"), "health", "main", SINCE, UNTIL)
     [(_, url, _)] = api.sent
     assert "created=%3E%3D2026-12-26T12%3A05%3A00Z" in url
+
+
+def test_an_earlier_attempt_github_refuses_doesnt_hide_the_rest(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gone = {"/actions/runs/7/attempts/1": answer({}, 404)}
+    found = ended(run(run_attempt=2), run(8), **gone)
+    assert [(r.id, r.attempt) for r in found] == [(7, 2), (8, 1)]
+    assert "::warning::HTTP 404" in capsys.readouterr().out
